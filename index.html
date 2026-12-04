@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a7a">
+<title>機械科｜物料管理系統</title>
+<script>
+/* ===== 設定：部署 Google Apps Script 後，把網址貼到 API_URL ===== */
+window.APP_CONFIG = {
+  API_URL: "",            // 例：https://script.google.com/macros/s/xxxx/exec ；留空＝單機示範模式（資料只存在這台瀏覽器）
+  SCHOOL: "機械科",
+  TITLE: "物料管理系統",
+  DEFAULT_RETURN: "17:00", // 借器材時預設的歸還時間
+  QR_BASE: ""              // 料號標籤 QR Code 的網址；留空＝目前網址
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+:root{
+  --navy:#123a7a; --navy-2:#0d2b5c; --gold:#f2c230; --ink:#1b2433; --muted:#667085;
+  --line:#e4e7ec; --bg:#f4f6fa; --card:#fff;
+  --ok:#16794c; --ok-bg:#e7f6ee; --bad:#b42318; --bad-bg:#fdecea; --warn:#9a6700; --warn-bg:#fff6dc; --eq:#3b5bdb; --eq-bg:#e8eefc;
+  --r:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:20;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.hbar{max-width:1200px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{width:34px;height:34px;border-radius:50%;background:var(--gold);display:grid;place-items:center;color:var(--navy);font-weight:800}
+.htitle{font-weight:700;font-size:17px;line-height:1.2}
+.htitle small{display:block;font-weight:400;font-size:12px;opacity:.8}
+.mode{margin-left:auto;font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.15)}
+.mode.live{background:#1f8a5b}
+.role{font-size:12px;padding:3px 10px;border-radius:99px;background:var(--gold);color:var(--navy);font-weight:700;cursor:pointer;border:0}
+nav{max-width:1200px;margin:0 auto;display:flex;gap:2px;padding:0 10px;overflow-x:auto}
+nav button{background:none;border:0;color:#cfd9ee;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;font-weight:600}
+nav button.on{color:#fff;border-color:var(--gold)}
+nav .cnt{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:99px;background:var(--bad);color:#fff;font-size:11px;line-height:18px;text-align:center}
+main{max-width:1200px;margin:0 auto;padding:16px 16px 90px}
+.panel{display:none}.panel.on{display:block}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;cursor:pointer}
+.stat b{display:block;font-size:26px;line-height:1.1}
+.stat span{color:var(--muted);font-size:13px}
+.stat.bad b{color:var(--bad)}.stat.eq b{color:var(--eq)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 14px;cursor:pointer;font-weight:600}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.filters select,.filters input{width:auto;min-width:130px}
+.filters input[type=checkbox]{min-width:0}
+.filters label{white-space:nowrap}
+#lowTable th:first-child,#lowTable td:first-child{width:34px}
+.statgrid td:first-child{white-space:nowrap}
+.group{margin:4px 0 18px}
+.group h3{margin:0 0 8px;font-size:15px;color:var(--navy);display:flex;align-items:center;gap:8px}
+.group h3:before{content:"";width:4px;height:16px;background:var(--gold);border-radius:2px}
+.group h3 .meta{font-weight:400}
+.items{display:flex;flex-direction:column;gap:6px}
+.it{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;display:grid;grid-template-columns:minmax(0,1fr) 210px 170px;gap:10px;align-items:center;border-left:4px solid var(--ok)}
+.it.eqp{border-left-color:var(--eq)}
+.it.low{border-left-color:var(--bad)}
+.it.none{border-left-color:#d0d5dd}
+.it.incart{background:#fffbea}
+.iname{font-weight:700;cursor:pointer}
+.iname:hover{text-decoration:underline}
+.iname .spec{font-weight:500;color:#344054}
+.iid{font-size:12px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;margin-right:6px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.b-ok{background:var(--ok-bg);color:var(--ok)}
+.b-bad{background:var(--bad-bg);color:var(--bad)}
+.b-warn{background:var(--warn-bg);color:var(--warn)}
+.b-eq{background:var(--eq-bg);color:var(--eq)}
+.b-gray{background:#eef0f4;color:#475467}
+.meta{font-size:13px;color:var(--muted)}
+.qty b{font-size:18px}
+.bar{height:6px;background:#eef0f4;border-radius:99px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.bar i.low{background:var(--bad)}.bar i.mid{background:#e2a400}
+.add{display:flex;gap:6px;justify-content:flex-end}
+.add input{width:70px;text-align:center;padding:6px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 14px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{background:#f7f8fb}
+.btn.p{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.p:hover{background:var(--navy-2)}
+.btn.r{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.g{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.e{background:var(--eq);border-color:var(--eq);color:#fff}
+.btn.s{padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.box h2{margin:0 0 10px;font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{background:#f8f9fb;font-weight:700;color:#344054;position:sticky;top:0;z-index:1;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:10px}
+.tw td input,.tw td select{padding:5px 7px;min-width:60px}
+input,select,textarea{border:1px solid #cfd4dc;border-radius:9px;padding:8px 10px;background:#fff;width:100%}
+input[type=checkbox]{width:auto}
+textarea{min-height:80px}
+label{font-size:13px;font-weight:700;color:#344054;display:block;margin:10px 0 4px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.seg button{border:0;background:#fff;padding:8px 16px;cursor:pointer;font-weight:700}
+.seg button.on{background:var(--navy);color:#fff}
+dialog{border:0;border-radius:16px;padding:0;width:min(640px,95vw);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(13,27,52,.45)}
+.dh{padding:14px 18px;background:var(--navy);color:#fff;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.dh button{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;line-height:1}
+.db{padding:6px 18px 18px;max-height:72vh;overflow:auto}
+.df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.lines{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.ln{display:grid;grid-template-columns:minmax(0,1fr) 84px 30px;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.ln input{text-align:center;padding:5px}
+.ln .x{border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer}
+.rln{display:grid;grid-template-columns:minmax(0,1fr) 80px 80px;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:7px 0}
+.rln input{text-align:center;padding:5px}
+#cartBar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:30;background:var(--navy);color:#fff;border-radius:14px;padding:10px 12px 10px 18px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(13,27,52,.35);width:min(640px,94vw)}
+#cartBar .btn{border:0}
+#cartBar .btn.s{background:rgba(255,255,255,.16);color:#fff}
+#cartBar .sum{flex:1;font-weight:700}
+#cartBar .sum small{display:block;font-weight:400;opacity:.8;font-size:12px}
+#gate{position:fixed;inset:0;background:linear-gradient(160deg,#123a7a,#0d2b5c);z-index:100;display:grid;place-items:center;padding:16px}
+#gate .gbox{background:#fff;border-radius:18px;padding:24px;width:min(380px,100%);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+#gate .logo{margin:0 auto 10px;width:54px;height:54px;font-size:22px}
+#gate input{text-align:center;font-size:20px;letter-spacing:3px;margin:14px 0 10px}
+.notice{background:#fff8e1;border:1px solid #f4d77a;color:#6b4a00;padding:10px 12px;border-radius:10px;font-size:14px;margin-bottom:12px}
+.notice.err{background:#fdecea;border-color:#f5b5ad;color:#8a1c12}
+.notice.ok{background:#e7f6ee;border-color:#9fd8b8;color:#0f5c39}
+.loan{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px;display:flex;flex-direction:column;gap:6px}
+.loan.over{border-color:#f5b5ad;background:#fffafa}
+.loan .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.loan ul{margin:0;padding-left:18px}
+.over{color:var(--bad);font-weight:700}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;font-size:14px;margin:8px 0}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b2433;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.hide{display:none!important}
+.muted{color:var(--muted)}
+.diffp{color:var(--ok);font-weight:700}.diffn{color:var(--bad);font-weight:700}
+.labels{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.lab{border:1px solid #98a2b3;border-radius:8px;padding:8px;display:flex;gap:8px;align-items:center;background:#fff;break-inside:avoid}
+.lab img{width:84px;height:84px}
+.lab b{display:block;font-size:15px}
+.lab .iid{font-size:13px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+@media (max-width:760px){
+  .it{grid-template-columns:1fr 1fr}
+  .it .info{grid-column:1/-1}
+  .f3{grid-template-columns:1fr 1fr}
+}
+@media (max-width:600px){.stats{grid-template-columns:repeat(3,1fr);gap:6px}.stat{padding:8px 10px}.stat b{font-size:20px}.stat span{font-size:12px}.f2{grid-template-columns:1fr}.htitle{font-size:15px}main{padding:12px 10px 90px}}
+@media print{header,nav,.noprint,#cartBar{display:none!important}.panel{display:none!important}.panel.print{display:block!important}body{background:#fff}main{padding:0}}
+</style>
+</head>
+<body>
+<div id="gate" class="hide"><div class="gbox">
+  <div class="logo">機</div>
+  <div style="font-weight:800;font-size:18px">物料管理系統</div>
+  <div class="meta" style="margin-top:4px">請輸入機械科通行碼<br>老師輸入教師通行碼；實習股長輸入學生通行碼</div>
+  <input type="password" id="gCode" placeholder="通行碼" autocomplete="off" onkeydown="if(event.key==='Enter')login()">
+  <button class="btn p" style="width:100%" onclick="login()">進入</button>
+  <div class="meta" id="gErr" style="color:var(--bad);margin-top:8px"></div>
+</div></div>
+
+<header>
+  <div class="hbar">
+    <div class="logo">機</div>
+    <div class="htitle"><span id="tSchool"></span>｜<span id="tTitle"></span><small>耗材領用・器材借還・庫存與補貨</small></div>
+    <span class="mode" id="modeTag">單機示範</span>
+    <button class="role hide" id="roleTag" title="登出" onclick="logout()"></button>
+  </div>
+  <nav id="nav">
+    <button data-p="items" class="on">物料總覽</button>
+    <button data-p="loans">歸還器材<span class="cnt hide" id="nLoans"></span></button>
+    <button data-p="reorder" class="tonly">補貨<span class="cnt hide" id="nLow"></span></button>
+    <button data-p="logs">紀錄與統計</button>
+    <button data-p="admin" class="tonly">管理</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 物料總覽 -->
+  <section class="panel on" id="p-items">
+    <div id="demoNotice" class="notice hide">目前是<b>單機示範模式</b>：資料只存在這台瀏覽器。要讓全科老師共用，請依 README 部署 Google 試算表後端，再把網址填入 <code>API_URL</code>。</div>
+    <div class="stats" id="stats"></div>
+    <div class="filters">
+      <div class="seg" id="typeSeg"><button data-v="" class="on">全部</button><button data-v="耗材">耗材</button><button data-v="器材">器材</button></div>
+      <select id="fKind"></select>
+      <select id="fLoc"></select>
+      <select id="fState">
+        <option value="">全部狀態</option><option value="low">需補貨</option><option value="has">有庫存／可借</option>
+        <option value="out">器材借出中</option><option value="zero">庫存 0／未盤點</option>
+      </select>
+      <input id="q" placeholder="搜尋料號、品名、規格…" style="flex:1;min-width:180px">
+      <button class="btn" onclick="refresh()">↻ 更新</button>
+    </div>
+    <div id="itemList"></div>
+  </section>
+
+  <!-- 歸還器材 -->
+  <section class="panel" id="p-loans">
+    <div class="box">
+      <h2>借出中的器材</h2>
+      <div class="filters">
+        <select id="lnTeacher"></select>
+        <input id="lnQ" placeholder="搜尋領取人、班級、器材…" style="max-width:260px">
+        <label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="lnOver"> 只看逾期</label>
+      </div>
+      <div class="items" id="loanList"></div>
+    </div>
+  </section>
+
+  <!-- 補貨 -->
+  <section class="panel" id="p-reorder">
+    <div class="box">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h2 style="margin:0">需補貨的耗材</h2>
+        <div class="row"><button class="btn g" onclick="openStockIn()">＋ 入庫登記</button></div>
+      </div>
+      <div class="meta" style="margin-bottom:10px">庫存量 ≤ 安全量 就會列在這裡。建議請購量＝補到安全量的 2 倍，可自行修改。勾選後可「標記已請購」，到貨時按「入庫」，標記會自動清除。</div>
+      <div class="tw"><table id="lowTable"></table></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn p" onclick="markOrdered(true)">標記已請購</button>
+        <button class="btn" onclick="markOrdered(false)">取消請購標記</button>
+        <button class="btn" onclick="printOrder()">列印請購單</button>
+        <button class="btn" onclick="exportLow()">匯出 CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 紀錄 -->
+  <section class="panel" id="p-logs">
+    <div class="box">
+      <div class="filters">
+        <div class="seg" id="logSeg"><button data-v="moves" class="on">耗材領用・庫存異動</button><button data-v="loans">器材借還</button><button data-v="stats">用量統計</button></div>
+      </div>
+      <div class="filters">
+        <input id="rQ" placeholder="搜尋教師、領取人、班級、品名…" style="max-width:240px">
+        <select id="rKind" style="max-width:150px"></select>
+        <input type="date" id="rFrom" style="max-width:160px"><span>～</span><input type="date" id="rTo" style="max-width:160px">
+        <button class="btn s" onclick="setTerm()">本學期</button>
+        <button class="btn" onclick="exportLogs()">匯出 CSV</button>
+      </div>
+      <div id="logBody"></div>
+    </div>
+  </section>
+
+  <!-- 管理 -->
+  <section class="panel" id="p-admin">
+    <div class="box" id="lockBox">
+      <h2>管理者登入</h2>
+      <div class="row"><input type="password" id="pin" placeholder="管理密碼" style="max-width:200px" onkeydown="if(event.key==='Enter')unlock()"><button class="btn p" onclick="unlock()">進入</button></div>
+      <div class="meta" style="margin-top:6px">預設密碼 0000；雲端模式的密碼設在 Apps Script 指令碼屬性 ADMIN_PIN。</div>
+    </div>
+    <div id="adminBody" class="hide">
+      <div class="box">
+        <h2>盤點</h2>
+        <div class="meta">在「實際數量」填點到的數量，空白表示不變。儲存後庫存量會改成實際數量，差異記在「庫存異動」（類別＝盤點）。器材的數量＝本科擁有的總數（含借出中）。</div>
+        <div class="filters" style="margin-top:8px">
+          <select id="stLoc"></select><select id="stKind"></select>
+          <label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="stOnly"> 只看未盤點</label>
+          <input id="stQ" placeholder="搜尋…" style="max-width:200px">
+          <span class="meta" id="stCount"></span>
+        </div>
+        <div class="tw"><table id="stTable"></table></div>
+        <div class="row" style="margin-top:8px"><input id="stBy" placeholder="盤點人" style="max-width:160px"><button class="btn p" onclick="saveStocktake()">儲存盤點結果</button></div>
+      </div>
+      <div class="box">
+        <h2>物料清單</h2>
+        <div class="meta">改類型（耗材／器材）、安全量、單位、存放位置；不用的品項取消「啟用」即可（保留歷史紀錄）。庫存量請用盤點或入庫調整。新增品項時可填初始數量。</div>
+        <div class="filters" style="margin-top:8px"><select id="edType"><option value="">全部類型</option><option>耗材</option><option>器材</option></select><input id="edQ" placeholder="搜尋…" style="max-width:200px"><span class="meta" id="edCount"></span></div>
+        <div class="tw"><table id="edTable"></table></div>
+        <div class="row" style="margin-top:8px"><button class="btn" onclick="addItem()">＋ 新增品項</button><button class="btn p" onclick="saveItems()">儲存物料清單</button></div>
+      </div>
+      <div class="box">
+        <h2>教師名單</h2>
+        <div class="meta">與場地管理系統相同的 20 位老師。取消「啟用」即不出現在選單。</div>
+        <div class="tw" style="max-height:340px"><table id="teacherTable"></table></div>
+        <div class="row" style="margin-top:8px"><button class="btn" onclick="addTeacher()">＋ 新增教師</button><button class="btn p" onclick="saveTeachers()">儲存教師名單</button></div>
+      </div>
+      <div class="box">
+        <h2>班級</h2>
+        <div class="meta">一行一個。</div>
+        <textarea id="classText" style="min-height:120px"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn p" onclick="saveClasses()">儲存班級</button></div>
+      </div>
+      <div class="box">
+        <h2>通行碼</h2>
+        <div class="meta">教師通行碼：全部功能。學生通行碼（實習股長）：可領用耗材、借還器材，不能入庫、補貨、管理。</div>
+        <div class="f2"><div><label>教師通行碼</label><input id="cTeacher" placeholder="不修改請留空"></div><div><label>學生通行碼</label><input id="cStudent" placeholder="不修改請留空"></div></div>
+        <div class="row" style="margin-top:8px"><button class="btn p" onclick="saveCodes()">更新通行碼</button></div>
+      </div>
+      <div class="box">
+        <h2>料號標籤（QR Code）</h2>
+        <div class="meta">貼在料架上，掃描後直接打開該物料，可馬上領用或借用。</div>
+        <div class="row" style="margin:8px 0"><select id="qrLoc" style="max-width:220px"></select><select id="qrType" style="max-width:140px"><option value="">全部類型</option><option>耗材</option><option>器材</option></select><button class="btn p" onclick="printLabels()">列印標籤</button></div>
+      </div>
+      <div class="box">
+        <h2>資料備份</h2>
+        <div class="row">
+          <button class="btn" onclick="backup()">下載備份 (JSON)</button>
+          <label class="btn demoOnly" style="margin:0">匯入備份<input type="file" accept=".json" class="hide" onchange="restore(this)"></label>
+          <button class="btn r demoOnly" onclick="resetDemo()">重設示範資料</button>
+        </div>
+        <div class="meta" style="margin-top:6px">雲端模式的資料在 Google 試算表，可用「檔案 → 版本記錄」還原。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-print"><div id="printBody"></div></section>
+</main>
+
+<div id="cartBar" class="hide">
+  <div class="sum" id="cartSum"></div>
+  <button class="btn s" onclick="clearCart()">清空</button>
+  <button class="btn" style="background:var(--gold);color:var(--navy)" onclick="openCheckout()">填寫領用／借用單 →</button>
+</div>
+
+<!-- 領用／借用單 -->
+<dialog id="dlgOut">
+  <div class="dh"><span>領用／借用單</span><button onclick="closeDlg('dlgOut')">×</button></div>
+  <div class="db">
+    <div class="lines" id="oLines"></div>
+    <div class="f2">
+      <div><label>授課／負責教師</label><select id="oTeacher" class="tsel"></select></div>
+      <div><label>班級</label><select id="oClass" class="csel"></select></div>
+    </div>
+    <div class="f2">
+      <div><label>領取人姓名</label><input id="oRecv" placeholder="領東西的學生或老師"></div>
+      <div><label>課程／用途</label><input id="oPurpose" placeholder="例：車床實習、鉗工檢定練習"></div>
+    </div>
+    <div class="f2" id="oDueWrap">
+      <div><label>器材預計歸還</label><input type="datetime-local" id="oDue"></div>
+      <div><label>備註</label><input id="oNote" placeholder="選填"></div>
+    </div>
+    <div id="oWarn" class="notice err hide" style="margin-top:10px"></div>
+  </div>
+  <div class="df"><button class="btn" onclick="closeDlg('dlgOut')">繼續選</button><button class="btn p" id="oOk" onclick="submitCheckout()">確認送出</button></div>
+</dialog>
+
+<!-- 歸還 -->
+<dialog id="dlgRet">
+  <div class="dh"><span>歸還器材</span><button onclick="closeDlg('dlgRet')">×</button></div>
+  <div class="db" id="retBody"></div>
+  <div class="df"><button class="btn" onclick="closeDlg('dlgRet')">取消</button><button class="btn g" onclick="submitReturn()">確認歸還</button></div>
+</dialog>
+
+<!-- 入庫 -->
+<dialog id="dlgIn">
+  <div class="dh"><span>入庫登記</span><button onclick="closeDlg('dlgIn')">×</button></div>
+  <div class="db">
+    <div class="meta" style="margin-top:6px">輸入料號或品名選擇物料；可一次登記多項。</div>
+    <datalist id="itemDL"></datalist>
+    <div id="inLines"></div>
+    <button class="btn s" style="margin-top:6px" onclick="addInLine()">＋ 再加一項</button>
+    <div class="f2">
+      <div><label>廠商</label><input id="inVendor" placeholder="選填"></div>
+      <div><label>經手人</label><select id="inBy" class="tsel"></select></div>
+    </div>
+    <label>備註</label><input id="inNote" placeholder="例：請購單號、核銷日期">
+  </div>
+  <div class="df"><button class="btn" onclick="closeDlg('dlgIn')">取消</button><button class="btn g" onclick="submitStockIn()">確認入庫</button></div>
+</dialog>
+
+<dialog id="dlgInfo">
+  <div class="dh"><span id="iTitle"></span><button onclick="closeDlg('dlgInfo')">×</button></div>
+  <div class="db" id="iBody"></div>
+  <div class="df" id="iFoot"></div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 預設資料（取自 機械科_物料管理.mdb） ================= */
+const SEED = {"items":[{"id":"M13","type":"耗材","group":"實習材料","kind":"扁鐵","name":"扁鐵","spec":"75 x 75 x 9","unit":"塊","stock":786,"safety":300,"loc":"材料室","shelf":"2-2 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M21","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"25 x 25 x 50","unit":"塊","stock":0,"safety":3,"loc":"材料室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M22","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"25 x 25 x 75","unit":"塊","stock":693,"safety":190,"loc":"材料室","shelf":"1-3 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M24","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"38 x 38 x 60","unit":"塊","stock":697,"safety":21,"loc":"材料室","shelf":"2-3 第4層、2-4 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M25","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"38 x 38 x 75","unit":"塊","stock":175,"safety":0,"loc":"材料室","shelf":"2-4 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M26","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"45 x 45 x 25","unit":"塊","stock":324,"safety":16,"loc":"材料室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M27","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"50 x 50 x 25","unit":"塊","stock":487,"safety":60,"loc":"材料室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M31","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø25 x 75","unit":"塊","stock":387,"safety":1050,"loc":"材料室","shelf":"2-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M32","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø25 x 80","unit":"塊","stock":234,"safety":70,"loc":"材料室","shelf":"2-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M33","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø32 x 150","unit":"塊","stock":144,"safety":37,"loc":"材料室","shelf":"1-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M34","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø35 x 150","unit":"塊","stock":0,"safety":10,"loc":"材料室","shelf":"1-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M35","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø36 x 150","unit":"塊","stock":3,"safety":7,"loc":"材料室","shelf":"1-4 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M36","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø38 x 150","unit":"塊","stock":445,"safety":33,"loc":"材料室","shelf":"2-3 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M37","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø45 x 150","unit":"塊","stock":350,"safety":220,"loc":"材料室","shelf":"2-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M39","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø50 x 100","unit":"塊","stock":177,"safety":5,"loc":"材料室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M310","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø50 x 150","unit":"塊","stock":278,"safety":19,"loc":"材料室","shelf":"2-5 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M311","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø65 x 95","unit":"塊","stock":241,"safety":42,"loc":"材料室","shelf":"2-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M312","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø70 x 90","unit":"塊","stock":8,"safety":0,"loc":"材料室","shelf":"1-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M313","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø75 x 150","unit":"塊","stock":0,"safety":3,"loc":"材料室","shelf":"1-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M41","type":"耗材","group":"實習材料","kind":"代木","name":"代木","spec":"100 x 100 x 30","unit":"塊","stock":128,"safety":30,"loc":"材料室","shelf":"2-5 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M42","type":"耗材","group":"實習材料","kind":"代木","name":"代木","spec":"100 x 100 x 50","unit":"塊","stock":44,"safety":3,"loc":"材料室","shelf":"2-5 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M51","type":"耗材","group":"實習材料","kind":"鋁塊","name":"鋁塊","spec":"60 x 60 x 40","unit":"塊","stock":236,"safety":8,"loc":"材料室","shelf":"1-3 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M61","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"60 x 60 x 25","unit":"塊","stock":618,"safety":11,"loc":"材料室","shelf":"1-3 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M62","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"60 x 60 x 30","unit":"塊","stock":240,"safety":3,"loc":"材料室","shelf":"1-3 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M63","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"100 x 40 x 30","unit":"塊","stock":87,"safety":1,"loc":"材料室","shelf":"1-3 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M64","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"120 x 40 x 26","unit":"塊","stock":109,"safety":3,"loc":"材料室","shelf":"1-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M65","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"124 x 64 x 12","unit":"塊","stock":247,"safety":0,"loc":"材料室","shelf":"1-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M67","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"150 x 80 x 40","unit":"塊","stock":0,"safety":1,"loc":"材料室","shelf":"1-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M68","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"150 x 100 x 40","unit":"塊","stock":31,"safety":1,"loc":"材料室","shelf":"1-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M71","type":"耗材","group":"實習材料","kind":"砂輪","name":"砂輪","spec":"白色","unit":"片","stock":10,"safety":0,"loc":"材料室","shelf":"1-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M72","type":"耗材","group":"實習材料","kind":"砂輪","name":"砂輪","spec":"綠色","unit":"片","stock":34,"safety":0,"loc":"材料室","shelf":"1-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M81","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"白色 A4","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"3-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M82","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"白色 A3","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"3-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M83","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"白色 B4","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"3-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M84","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"紅色 A4","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"1-3 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M85","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"紅色 A3","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"1-3 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M86","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"黃色 A4","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"1-3 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M87","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"黃色 A3","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"1-3 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M88","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"藍色 A4","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"1-3 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M89","type":"耗材","group":"實習材料","kind":"空白紙","name":"空白紙","spec":"藍色 A3","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"1-3 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M91","type":"耗材","group":"實習材料","kind":"擦拭布","name":"擦拭布","spec":"裁切","unit":"包","stock":173,"safety":1,"loc":"材料室","shelf":"1-4 第5層、2-5 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M92","type":"耗材","group":"實習材料","kind":"擦拭布","name":"擦拭布","spec":"圓筒","unit":"包","stock":0,"safety":0,"loc":"材料室","shelf":"1-3 第5層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M14","type":"耗材","group":"實習材料","kind":"扁鐵","name":"扁鐵","spec":"75 x 75 x 12","unit":"塊","stock":1420,"safety":890,"loc":"材料室","shelf":"2-2 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M23","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"32 x 32 x 50","unit":"塊","stock":397,"safety":35,"loc":"材料室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M28","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"50 x 50 x 70","unit":"塊","stock":400,"safety":22,"loc":"材料室","shelf":"1-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M38","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø50 x 75","unit":"塊","stock":498,"safety":49,"loc":"材料室","shelf":"2-5 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M66","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"150 x 62 x 12","unit":"塊","stock":52,"safety":0,"loc":"材料室","shelf":"1-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M69","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"100 x 60 x 8","unit":"塊","stock":50,"safety":0,"loc":"材料室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M610","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"100 x 100 x 10","unit":"塊","stock":32,"safety":7,"loc":"材料室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M611","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"100 x 100 x 15","unit":"塊","stock":88,"safety":2,"loc":"材料室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M612","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"100 x 130 x 10","unit":"塊","stock":48,"safety":1,"loc":"材料室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M613","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"150 x 40 x 40","unit":"塊","stock":0,"safety":1,"loc":"材料室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M52","type":"耗材","group":"實習材料","kind":"鋁塊","name":"鋁塊","spec":"70 x 70 x 40","unit":"塊","stock":273,"safety":20,"loc":"材料室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M73","type":"耗材","group":"實習材料","kind":"砂輪","name":"砂輪","spec":"褐色","unit":"片","stock":0,"safety":0,"loc":"材料室","shelf":"1-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M911","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5550碳粉匣(科辦)","spec":"黑色","unit":"支","stock":3,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M912","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5550碳粉匣(科辦)","spec":"藍色","unit":"支","stock":1,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M913","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5550碳粉匣(科辦)","spec":"黃色","unit":"支","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M914","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5550碳粉匣(科辦)","spec":"紅色","unit":"支","stock":1,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M915","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5225碳粉匣(電繪教室)","spec":"黑","unit":"支","stock":2,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M916","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5225碳粉匣(電繪教室)","spec":"藍","unit":"支","stock":3,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M917","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5225碳粉匣(電繪教室)","spec":"黃","unit":"支","stock":2,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M918","type":"耗材","group":"實習材料","kind":"碳粉匣","name":"CP5225碳粉匣(電繪教室)","spec":"紅","unit":"支","stock":1,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M53","type":"耗材","group":"實習材料","kind":"鋁塊","name":"鋁塊","spec":"150 x 150 x 50","unit":"塊","stock":27,"safety":1,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M29","type":"耗材","group":"實習材料","kind":"方鐵","name":"鐵塊","spec":"38 x 50 x 100","unit":"塊","stock":85,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M314","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø45 x 75","unit":"塊","stock":4,"safety":3,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M614","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"100 x 100 x 5","unit":"塊","stock":50,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M615","type":"耗材","group":"實習材料","kind":"壓克力","name":"壓克力","spec":"60 x 150 x 40","unit":"塊","stock":30,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M43","type":"耗材","group":"實習材料","kind":"代木","name":"代木","spec":"35 x 35 x 150","unit":"塊","stock":157,"safety":10,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M315","type":"耗材","group":"實習材料","kind":"圓光鐵","name":"圓光鐵","spec":"Ø38 x 110","unit":"塊","stock":662,"safety":44,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M210","type":"耗材","group":"實習材料","kind":"方鐵","name":"方鐵","spec":"32 x 32 x 110","unit":"塊","stock":267,"safety":39,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"M15","type":"耗材","group":"實習材料","kind":"扁鐵","name":"扁鐵","spec":"100 x 75 x 16","unit":"塊","stock":201,"safety":37,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T11-1","type":"器材","group":"實習工具","kind":"手工具類","name":"刀柄","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T11-2","type":"器材","group":"實習工具","kind":"手工具類","name":"方銼","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T11-3","type":"器材","group":"實習工具","kind":"手工具類","name":"平銼","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T11-4","type":"器材","group":"實習工具","kind":"手工具類","name":"圓銼","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T12-1","type":"器材","group":"實習工具","kind":"手工具類","name":"刮花刀","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T13-1","type":"器材","group":"實習工具","kind":"手工具類","name":"尖嘴鉗","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T13-2","type":"器材","group":"實習工具","kind":"手工具類","name":"斜口鉗","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T13-3","type":"器材","group":"實習工具","kind":"手工具類","name":"平口鉗","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T13-4","type":"器材","group":"實習工具","kind":"手工具類","name":"鯉魚鉗","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T13-5","type":"器材","group":"實習工具","kind":"手工具類","name":"萬能鉗","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T14-1","type":"器材","group":"實習工具","kind":"手工具類","name":"手弓鋸","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T15-3","type":"器材","group":"實習工具","kind":"手工具類","name":"鐵鎚","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T15-2","type":"器材","group":"實習工具","kind":"手工具類","name":"銅鎚","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T15-1","type":"器材","group":"實習工具","kind":"手工具類","name":"榔頭柄","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T16-1","type":"器材","group":"實習工具","kind":"手工具類","name":"鑿子","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T17-1","type":"器材","group":"實習工具","kind":"手工具類","name":"套筒板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T17-2","type":"器材","group":"實習工具","kind":"手工具類","name":"開口板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T17-3","type":"器材","group":"實習工具","kind":"手工具類","name":"梅花板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T17-4","type":"器材","group":"實習工具","kind":"手工具類","name":"六角板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T17-5","type":"器材","group":"實習工具","kind":"手工具類","name":"活動板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T18-1","type":"器材","group":"實習工具","kind":"手工具類","name":"起子","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T19-1","type":"器材","group":"實習工具","kind":"手工具類","name":"中心沖","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T110-1","type":"器材","group":"實習工具","kind":"手工具類","name":"鉗工角規","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T21-1","type":"器材","group":"實習工具","kind":"鑽削類","name":"螺絲攻板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T21-3","type":"器材","group":"實習工具","kind":"鑽削類","name":"螺絲模板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T21-4","type":"器材","group":"實習工具","kind":"鑽削類","name":"鑽床用傘型板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T21-5","type":"器材","group":"實習工具","kind":"鑽削類","name":"C型板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T22-1","type":"器材","group":"實習工具","kind":"鑽削類","name":"鑽頭","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T23-1","type":"器材","group":"實習工具","kind":"鑽削類","name":"絞刀","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T24-1","type":"器材","group":"實習工具","kind":"鑽削類","name":"螺絲攻","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T25-1","type":"器材","group":"實習工具","kind":"鑽削類","name":"螺絲模","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T31-1","type":"器材","group":"實習工具","kind":"銑削類","name":"OZ套筒","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T32-1","type":"器材","group":"實習工具","kind":"銑削類","name":"捨棄式銑刀座","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T33-1","type":"器材","group":"實習工具","kind":"銑削類","name":"平行塊","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T41-1","type":"器材","group":"實習工具","kind":"車銷類","name":"一般車刀","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T42-1","type":"器材","group":"實習工具","kind":"車銷類","name":"外徑刀座","spec":"","unit":"組","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T42-2","type":"器材","group":"實習工具","kind":"車銷類","name":"切槽刀座","spec":"","unit":"組","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T42-3","type":"器材","group":"實習工具","kind":"車銷類","name":"螺紋刀座","spec":"","unit":"組","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T42-4","type":"器材","group":"實習工具","kind":"車銷類","name":"鳩尾刀座","spec":"","unit":"組","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T43-1","type":"器材","group":"實習工具","kind":"車銷類","name":"頂心","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T44-1","type":"器材","group":"實習工具","kind":"車銷類","name":"尾鑽","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T45-1","type":"器材","group":"實習工具","kind":"車銷類","name":"退柄銷","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T46-1","type":"器材","group":"實習工具","kind":"車銷類","name":"壓花刀","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T51-1","type":"器材","group":"實習工具","kind":"量具類","name":"花崗岩平板","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"1-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T51-2","type":"器材","group":"實習工具","kind":"量具類","name":"劃線台","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T52-1","type":"器材","group":"實習工具","kind":"量具類","name":"一般高度規","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"1-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T52-2","type":"器材","group":"實習工具","kind":"量具類","name":"大型高度規","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"3-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T52-3","type":"器材","group":"實習工具","kind":"量具類","name":"液晶高度規","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"3-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T53-1","type":"器材","group":"實習工具","kind":"量具類","name":"水平尺","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T54-1","type":"器材","group":"實習工具","kind":"量具類","name":"角度尺","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"3-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T54-2","type":"器材","group":"實習工具","kind":"量具類","name":"萬能角度規","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"3-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T54-3","type":"器材","group":"實習工具","kind":"量具類","name":"鐵圓規","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T55-1","type":"器材","group":"實習工具","kind":"量具類","name":"一般卡尺","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"3-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T55-2","type":"器材","group":"實習工具","kind":"量具類","name":"一般卡尺(大尺寸)","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"3-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T55-3","type":"器材","group":"實習工具","kind":"量具類","name":"附錶卡尺","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T55-4","type":"器材","group":"實習工具","kind":"量具類","name":"液晶卡尺","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T55-5","type":"器材","group":"實習工具","kind":"量具類","name":"太陽能卡尺","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"3-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T56-1","type":"器材","group":"實習工具","kind":"量具類","name":"內徑分釐卡","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T56-2","type":"器材","group":"實習工具","kind":"量具類","name":"外徑分釐卡","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T56-3","type":"器材","group":"實習工具","kind":"量具類","name":"萬能分釐卡","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T56-4","type":"器材","group":"實習工具","kind":"量具類","name":"盤式分釐卡","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T56-5","type":"器材","group":"實習工具","kind":"量具類","name":"深度分釐卡","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"5-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T57-1","type":"器材","group":"實習工具","kind":"量具類","name":"大型量錶","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"4-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T57-2","type":"器材","group":"實習工具","kind":"量具類","name":"10mm量錶","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"4-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T21-2","type":"器材","group":"實習工具","kind":"鑽削類","name":"大型螺絲攻板手","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T58-1","type":"器材","group":"實習工具","kind":"量具類","name":"螺紋量具","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"5-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T58-2","type":"器材","group":"實習工具","kind":"量具類","name":"三點式內徑量具","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"5-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T61-1","type":"器材","group":"實習工具","kind":"夾具類","name":"鑽床虎鉗","spec":"","unit":"台","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T61-2","type":"器材","group":"實習工具","kind":"夾具類","name":"銑床虎鉗","spec":"","unit":"台","stock":0,"safety":0,"loc":"工具室","shelf":"1-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T61-3","type":"器材","group":"實習工具","kind":"夾具類","name":"特殊精密手輪虎鉗","spec":"","unit":"台","stock":0,"safety":0,"loc":"工具室","shelf":"3-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T61-4","type":"器材","group":"實習工具","kind":"夾具類","name":"特殊虎鉗","spec":"","unit":"台","stock":0,"safety":0,"loc":"工具室","shelf":"3-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T62-1","type":"器材","group":"實習工具","kind":"夾具類","name":"C型夾","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T63-1","type":"器材","group":"實習工具","kind":"夾具類","name":"鉗口罩","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T64-1","type":"器材","group":"實習工具","kind":"夾具類","name":"車床尾鑽夾頭","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T71-1","type":"器材","group":"實習工具","kind":"刷子","name":"鋼刷","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T72-1","type":"器材","group":"實習工具","kind":"刷子","name":"銅刷","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T73-1","type":"耗材","group":"實習工具","kind":"刷子","name":"毛刷","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T74-1","type":"耗材","group":"實習工具","kind":"刷子","name":"油漆刷","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T75-1","type":"器材","group":"實習工具","kind":"刷子","name":"塑膠刷","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T76-1","type":"器材","group":"實習工具","kind":"刷子","name":"棕刷","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T81-1","type":"器材","group":"實習工具","kind":"油品","name":"漏斗","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T82-1","type":"器材","group":"實習工具","kind":"油品","name":"油壺","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T83-1","type":"耗材","group":"實習工具","kind":"油品","name":"牛油","spec":"","unit":"罐","stock":0,"safety":0,"loc":"工具室","shelf":"1-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T84-1","type":"耗材","group":"實習工具","kind":"油品","name":"攻牙油","spec":"","unit":"罐","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T85-1","type":"耗材","group":"實習工具","kind":"油品","name":"去漬油","spec":"","unit":"罐","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T86-1","type":"耗材","group":"實習工具","kind":"油品","name":"防鏽油","spec":"","unit":"罐","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T87-1","type":"器材","group":"實習工具","kind":"油品","name":"吹塵器","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T88-1","type":"耗材","group":"實習工具","kind":"油品","name":"分模劑","spec":"","unit":"罐","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T89-1","type":"耗材","group":"實習工具","kind":"油品","name":"其他油品","spec":"","unit":"罐","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T91-1","type":"器材","group":"實習工具","kind":"其它","name":"噴槍","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T91-2","type":"器材","group":"實習工具","kind":"其它","name":"噴燈","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-1 第4層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T91-3","type":"器材","group":"實習工具","kind":"其它","name":"焊槍","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T91-4","type":"器材","group":"實習工具","kind":"其它","name":"熱熔槍","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T92-1","type":"器材","group":"實習工具","kind":"其它","name":"空氣壓縮管","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T51-3","type":"器材","group":"實習工具","kind":"量具類","name":"V型枕","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"2-2 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T51-4","type":"器材","group":"實習工具","kind":"量具類","name":"特殊V型枕","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"3-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T93-1","type":"器材","group":"實習工具","kind":"其它","name":"砂輪修整器","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T94-1","type":"器材","group":"實習工具","kind":"其它","name":"鐵剪刀","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T95-1","type":"耗材","group":"實習工具","kind":"其它","name":"油石","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T96-1","type":"耗材","group":"實習工具","kind":"其它","name":"工場使用登記簿","spec":"","unit":"本","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T96-2","type":"耗材","group":"實習工具","kind":"其它","name":"實習日誌","spec":"","unit":"本","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T96-3","type":"耗材","group":"實習工具","kind":"其它","name":"維修紀錄表","spec":"","unit":"本","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T97-1","type":"耗材","group":"實習工具","kind":"其它","name":"帶鋸條","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-2 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T97-2","type":"耗材","group":"實習工具","kind":"其它","name":"手鋸條","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"4-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T98-1","type":"耗材","group":"實習工具","kind":"其它","name":"砂紙","spec":"","unit":"張","stock":0,"safety":0,"loc":"工具室","shelf":"4-1 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T99-1","type":"耗材","group":"實習工具","kind":"其它","name":"垃圾袋","spec":"","unit":"包","stock":0,"safety":0,"loc":"工具室","shelf":"1-3 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T99-2","type":"耗材","group":"實習工具","kind":"其它","name":"棉手套","spec":"","unit":"雙","stock":0,"safety":0,"loc":"工具室","shelf":"1-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T99-3","type":"耗材","group":"實習工具","kind":"其它","name":"抹布","spec":"","unit":"條","stock":0,"safety":0,"loc":"工具室","shelf":"1-4 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T53-2","type":"器材","group":"實習工具","kind":"量具類","name":"水平儀","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"1-2 第2層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T15-4","type":"器材","group":"實習工具","kind":"手工具類","name":"香檳錘","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T56-6","type":"器材","group":"實習工具","kind":"量具類","name":"特殊分釐卡","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"5-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T96-4","type":"耗材","group":"實習工具","kind":"其它","name":"落樣圖紙","spec":"","unit":"張","stock":0,"safety":0,"loc":"工具室","shelf":"2-3 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T96-5","type":"器材","group":"實習工具","kind":"其它","name":"手繪製圖用具","spec":"","unit":"本","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T96-6","type":"耗材","group":"實習工具","kind":"其它","name":"美工刀","spec":"","unit":"支","stock":0,"safety":0,"loc":"工具室","shelf":"2-4 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T96-7","type":"耗材","group":"實習工具","kind":"其它","name":"膠帶","spec":"","unit":"捲","stock":0,"safety":0,"loc":"工具室","shelf":"1-1 第3層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T57-3","type":"器材","group":"實習工具","kind":"量具類","name":"磁性座","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"1-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"T57-4","type":"器材","group":"實習工具","kind":"量具類","name":"特殊磁性座","spec":"","unit":"個","stock":0,"safety":0,"loc":"工具室","shelf":"4-1 第1層","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"E01","type":"器材","group":"教學設備","kind":"教具","name":"游標卡尺(教具)","spec":"","unit":"支","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"E02","type":"器材","group":"教學設備","kind":"教具","name":"分釐卡(教具)","spec":"","unit":"支","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"E03","type":"器材","group":"教學設備","kind":"教具","name":"塊規","spec":"","unit":"組","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"E04","type":"器材","group":"教學設備","kind":"教具","name":"手提電鑽","spec":"","unit":"台","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"E05","type":"器材","group":"教學設備","kind":"教具","name":"切割機","spec":"","unit":"台","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"E06","type":"器材","group":"教學設備","kind":"教具","name":"繪圖板","spec":"","unit":"片","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""},{"id":"E07","type":"器材","group":"教學設備","kind":"教具","name":"筆記型電腦","spec":"","unit":"台","stock":0,"safety":0,"loc":"","shelf":"","active":true,"orderQty":0,"orderAt":"","checkedAt":"","note":""}],"teachers":[{"name":"魏聰賢","dept":"機械科","shift":"日間","active":true},{"name":"張見賓","dept":"機械科","shift":"日間","active":true},{"name":"黃俊仁","dept":"機械科","shift":"日間","active":true},{"name":"倪永寬","dept":"機械科","shift":"日間","active":true},{"name":"陳孟漢","dept":"機械科","shift":"日間","active":true},{"name":"藍文祥","dept":"機械科","shift":"日間","active":true},{"name":"王俊傑","dept":"機械科","shift":"日間","active":true},{"name":"江各明","dept":"機械科","shift":"日間","active":true},{"name":"陳永正","dept":"機械科","shift":"日間","active":true},{"name":"徐芷緣","dept":"機械科","shift":"日間","active":true},{"name":"陳敬文","dept":"機械科","shift":"日間","active":true},{"name":"陳世斌","dept":"機械科","shift":"夜間","active":true},{"name":"彭賢義","dept":"機械科","shift":"夜間","active":true},{"name":"楊辰文","dept":"機械科","shift":"夜間","active":true},{"name":"花翊豪","dept":"配管科","shift":"日間","active":true},{"name":"柯岳利","dept":"機械科","shift":"日間","active":true},{"name":"吳坤霖","dept":"機械科","shift":"日間","active":true},{"name":"曾玟淵","dept":"機械科","shift":"夜間","active":true},{"name":"倪祥維","dept":"配管科","shift":"日間","active":true},{"name":"張祐菘","dept":"機械科","shift":"日間","active":true}],"classes":["機一1","機一2","機二1","機二2","機三1","機三2","機一甲","機二甲","機三甲","配管科","選手","教職員"]};
+
+/* ===== 共用規則（網頁單機模式與 Apps Script 後端使用同一段程式） =====
+ * d：全部資料 {items, moves, loans, teachers, classes}
+ * p：動作與參數；role：teacher / student；isAdmin：管理密碼是否正確
+ * 回傳 {save:[要整張重寫的表], append:{表:[新增列]}}
+ */
+function num_(x) { const n = Number(x); return isFinite(n) ? n : 0; }
+function loanLeft_(l) { return num_(l.qty) - num_(l.backQty) - num_(l.lostQty); }
+function outQty_(d, itemId) { return d.loans.filter(l => l.itemId === itemId && !l.inAt).reduce((s, l) => s + loanLeft_(l), 0); }
+function uid_(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+function coreApply(d, p, role, isAdmin) {
+  const a = p.action, at = p.at, R = { save: [], append: { moves: [], loans: [] } };
+  const item = id => { const it = d.items.find(x => x.id === id); if (!it) throw new Error("找不到料號 " + id); return it; };
+  const label = it => it.name + (it.spec ? " " + it.spec : "");
+  const move = (it, kind, qty, extra) => {
+    const m = Object.assign({ id: uid_("M"), at: at, kind: kind, itemId: it.id, name: it.name, spec: it.spec || "", qty: qty, unit: it.unit || "",
+      balance: num_(it.stock), teacher: "", receiver: "", className: "", purpose: "", vendor: "", price: "", by: "", note: "", batch: "" }, extra || {});
+    d.moves.push(m); R.append.moves.push(m); return m;
+  };
+  const teacherOnly = () => { if (role !== "teacher") throw new Error("需要教師通行碼"); };
+
+  if (a === "checkout") {
+    // 一張領用／借用單：耗材扣庫存，器材產生借出紀錄
+    const h = p.head || {};
+    if (!h.teacher) throw new Error("請選擇教師");
+    if (!h.receiver) throw new Error("請填領取人");
+    if (!p.lines || !p.lines.length) throw new Error("沒有選任何物料");
+    const batch = uid_("B");
+    const need = {};
+    p.lines.forEach(ln => { need[ln.itemId] = (need[ln.itemId] || 0) + num_(ln.qty); });
+    Object.keys(need).forEach(id => {
+      const it = item(id), q = need[id];
+      if (!(q > 0) || Math.floor(q) !== q) throw new Error(label(it) + " 數量要是正整數");
+      if (it.active === false) throw new Error(label(it) + " 已停用");
+      const left = it.type === "器材" ? num_(it.stock) - outQty_(d, id) : num_(it.stock);
+      if (q > left) throw new Error(label(it) + (it.type === "器材" ? " 可借 " : " 只剩 ") + left + " " + (it.unit || ""));
+    });
+    Object.keys(need).forEach(id => {
+      const it = item(id), q = need[id];
+      const who = { teacher: h.teacher, receiver: h.receiver, className: h.className || "", purpose: h.purpose || "", note: h.note || "", batch: batch, by: h.receiver };
+      if (it.type === "器材") {
+        const l = { id: uid_("L"), batch: batch, outAt: at, itemId: it.id, name: it.name, spec: it.spec || "", qty: q, unit: it.unit || "",
+          teacher: h.teacher, receiver: h.receiver, className: h.className || "", purpose: h.purpose || "", dueAt: h.dueAt || "",
+          backQty: 0, lostQty: 0, inAt: "", returnedBy: "", note: h.note || "" };
+        d.loans.push(l); R.append.loans.push(l);
+      } else {
+        it.stock = num_(it.stock) - q;
+        move(it, "領用", -q, who);
+      }
+    });
+    if (Object.keys(need).some(id => item(id).type !== "器材")) R.save.push("items");
+    R.batch = batch;
+  }
+  else if (a === "return") {
+    // p.rows = [{loanId, back, lost}]
+    (p.rows || []).forEach(r => {
+      const l = d.loans.find(x => x.id === r.loanId);
+      if (!l) throw new Error("找不到借用紀錄");
+      if (l.inAt) throw new Error(l.name + " 已經歸還");
+      const back = num_(r.back), lost = num_(r.lost), left = loanLeft_(l);
+      if (back < 0 || lost < 0 || back + lost > left) throw new Error(l.name + " 歸還＋損壞遺失不能超過未還的 " + left);
+      if (back + lost === 0) return;
+      l.backQty = num_(l.backQty) + back; l.lostQty = num_(l.lostQty) + lost;
+      if (r.note) l.note = (l.note ? l.note + "；" : "") + r.note;
+      if (lost > 0) {
+        const it = item(l.itemId); it.stock = num_(it.stock) - lost;
+        move(it, "損壞遺失", -lost, { teacher: l.teacher, receiver: l.receiver, className: l.className, by: p.by || "", note: r.note || "", batch: l.batch });
+        if (R.save.indexOf("items") < 0) R.save.push("items");
+      }
+      if (loanLeft_(l) <= 0) { l.inAt = at; l.returnedBy = p.by || ""; }
+      else l.note = (l.note ? l.note + "；" : "") + "部分歸還 " + at.replace("T", " ");
+    });
+    R.save.push("loans");
+  }
+  else if (a === "stockin") {
+    teacherOnly();
+    (p.lines || []).forEach(ln => {
+      const it = item(ln.itemId), q = num_(ln.qty);
+      if (!(q > 0)) throw new Error(label(it) + " 入庫數量要大於 0");
+      it.stock = num_(it.stock) + q;
+      it.orderQty = 0; it.orderAt = "";
+      move(it, "入庫", q, { vendor: p.vendor || "", price: ln.price || "", by: p.by || "", note: p.note || "" });
+    });
+    R.save.push("items");
+  }
+  else if (a === "order") {
+    teacherOnly();
+    (p.lines || []).forEach(ln => { const it = item(ln.itemId); it.orderQty = num_(ln.qty); it.orderAt = ln.qty ? at : ""; });
+    R.save.push("items");
+  }
+  else if (a === "stocktake") {
+    if (!isAdmin) throw new Error("管理密碼錯誤");
+    (p.counts || []).forEach(c => {
+      const it = item(c.itemId), n = num_(c.count);
+      if (n < 0) throw new Error(label(it) + " 數量不能小於 0");
+      const diff = n - num_(it.stock);
+      if (it.type === "器材" && n < outQty_(d, it.id)) throw new Error(label(it) + " 還有 " + outQty_(d, it.id) + " 借出中，總數不能小於借出數");
+      it.stock = n; it.checkedAt = at;
+      if (diff !== 0 || c.force) move(it, "盤點", diff, { by: p.by || "", note: p.note || "" });
+    });
+    R.save.push("items");
+  }
+  else if (a === "saveItems") {
+    if (!isAdmin) throw new Error("管理密碼錯誤");
+    const ids = {};
+    const rows = (p.rows || []).map(r => {
+      if (!r.id) throw new Error("料號不能空白");
+      if (ids[r.id]) throw new Error("料號重複：" + r.id);
+      ids[r.id] = 1;
+      const old = d.items.find(x => x.id === r.id);
+      const o = { id: r.id, type: r.type === "器材" ? "器材" : "耗材", group: r.group || "", kind: r.kind || "", name: r.name || "", spec: r.spec || "",
+        unit: r.unit || "", stock: old ? num_(old.stock) : num_(r.stock), safety: num_(r.safety), loc: r.loc || "", shelf: r.shelf || "",
+        active: r.active !== false, orderQty: old ? num_(old.orderQty) : 0, orderAt: old ? old.orderAt || "" : "", checkedAt: old ? old.checkedAt || "" : "", note: r.note || "" };
+      if (!o.name) throw new Error(r.id + " 品名不能空白");
+      if (!old) { o.checkedAt = num_(r.stock) ? at : ""; if (num_(r.stock)) move(o, "盤點", num_(r.stock), { by: p.by || "", note: "新增品項" }); }
+      return o;
+    });
+    d.items.forEach(x => { if (!ids[x.id]) { if (x.type === "器材" && outQty_(d, x.id) > 0) throw new Error(x.name + " 還有借出中，不能刪除（可改成停用）"); } });
+    d.items = rows; R.save.push("items");
+  }
+  else if (a === "saveList") {
+    if (!isAdmin) throw new Error("管理密碼錯誤");
+    if (p.table !== "teachers" && p.table !== "classes") throw new Error("未知資料表");
+    d[p.table] = p.rows; R.save.push(p.table);
+  }
+  else throw new Error("未知動作 " + a);
+  return R;
+}
+
+
+/* ================= 資料存取 ================= */
+const CFG = window.APP_CONFIG;
+const GAS = !!(window.google && google.script && google.script.run);
+const LIVE = GAS || !!CFG.API_URL;
+const LSKEY = "materials-mgmt-v1";
+let DB = null, AUTH = {}, PIN = "", CART = {};
+try { AUTH = JSON.parse(localStorage.getItem("materials-auth")) || {}; } catch (e) {}
+try { CART = JSON.parse(sessionStorage.getItem("materials-cart")) || {}; } catch (e) {}
+
+function lsLoad(){ try{ const s=localStorage.getItem(LSKEY); return s?JSON.parse(s):null; }catch(e){ return null; } }
+function lsSave(){ try{ localStorage.setItem(LSKEY, JSON.stringify(DB)); }catch(e){ toast("瀏覽器儲存空間已滿，請下載備份"); } }
+function freshSeed(){ const s=JSON.parse(JSON.stringify(SEED)); s.moves=[]; s.loans=[]; return s; }
+function localCodes(){ try{ return JSON.parse(localStorage.getItem(LSKEY+"-codes"))||{teacher:"mech1234",student:"stu1234"}; }catch(e){ return {teacher:"mech1234",student:"stu1234"}; } }
+
+async function api(action, payload={}){
+  payload = Object.assign({action, code:AUTH.code, at:nowStr()}, payload);
+  if (PIN) payload.pin = PIN;
+  if (GAS) {
+    const j = await new Promise((ok,bad)=>google.script.run.withSuccessHandler(ok).withFailureHandler(bad).handle(JSON.stringify(payload)));
+    const o = typeof j==="string"?JSON.parse(j):j; if(!o.ok) throw new Error(o.error||"伺服器錯誤"); return o.data;
+  }
+  if (CFG.API_URL) {
+    const r = await fetch(CFG.API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(payload)});
+    const j = await r.json(); if(!j.ok) throw new Error(j.error||"伺服器錯誤"); return j.data;
+  }
+  return localApi(payload);
+}
+function localApi(p){
+  const C = localCodes(), role = p.code===C.teacher?"teacher":p.code===C.student?"student":"";
+  if(!role) throw new Error("通行碼錯誤");
+  if(p.action==="auth") return {role};
+  const isAdmin = p.pin!==undefined && String(p.pin)==="0000";
+  if(p.action==="checkPin"){ if(!isAdmin) throw new Error("管理密碼錯誤"); return true; }
+  if(p.action==="setCodes"){ if(!isAdmin) throw new Error("管理密碼錯誤"); const c=localCodes(); if(p.teacher) c.teacher=p.teacher; if(p.student) c.student=p.student; if(c.teacher===c.student) throw new Error("兩個通行碼不能相同"); localStorage.setItem(LSKEY+"-codes",JSON.stringify(c)); return DB; }
+  if(p.action==="load") return DB;
+  const d = JSON.parse(JSON.stringify(DB));
+  coreApply(d, p, role, isAdmin);
+  DB = d; lsSave(); return DB;
+}
+
+async function refresh(silent){
+  try { const d = await api("load"); if(d){ DB=d; normalize(); renderAll(); } if(!silent) toast("已更新"); }
+  catch(e){ if(/通行碼/.test(e.message)) return showGate(e.message); toast("讀取失敗："+e.message); }
+}
+async function run(action, payload, okMsg){
+  try{ const d = await api(action, payload); if(d && d.items){ DB=d; normalize(); } renderAll(); if(okMsg) toast(okMsg); return true; }
+  catch(e){ toast("⚠ "+e.message); return false; }
+}
+function normalize(){
+  ["items","moves","loans","teachers","classes"].forEach(k=>DB[k]=DB[k]||[]);
+  DB.items.forEach(i=>{ ["stock","safety","orderQty"].forEach(f=>i[f]=num_(i[f])); i.active = i.active!==false && String(i.active).toUpperCase()!=="FALSE"; });
+  DB.loans.forEach(l=>["qty","backQty","lostQty"].forEach(f=>l[f]=num_(l[f])));
+  DB.moves.forEach(m=>["qty","balance"].forEach(f=>m[f]=num_(m[f])));
+  DB.teachers.forEach(t=>t.active = t.active!==false && String(t.active).toUpperCase()!=="FALSE");
+  Object.keys(CART).forEach(id=>{ if(!DB.items.find(i=>i.id===id)) delete CART[id]; });
+}
+
+/* ================= 通行碼 ================= */
+function showGate(msg){ $("#gate").classList.remove("hide"); $("#gErr").textContent=msg||""; setTimeout(()=>$("#gCode").focus(),50); }
+async function login(){
+  const code=$("#gCode").value.trim(); if(!code) return;
+  AUTH={code};
+  try{ const r=await api("auth"); AUTH={code, role:r.role}; localStorage.setItem("materials-auth",JSON.stringify(AUTH)); $("#gate").classList.add("hide"); $("#gCode").value=""; applyRole(); await refresh(true); afterLogin(); }
+  catch(e){ AUTH={}; showGate(e.message); }
+}
+function logout(){ if(!confirm("登出後需重新輸入通行碼，確定？")) return; AUTH={}; localStorage.removeItem("materials-auth"); location.href=location.pathname; }
+function applyRole(){
+  const t = AUTH.role==="teacher";
+  document.querySelectorAll(".tonly").forEach(e=>e.classList.toggle("hide",!t));
+  const r=$("#roleTag"); r.classList.remove("hide"); r.textContent=(t?"教師":"實習股長")+" ⏻";
+  if(!t && ["reorder","admin"].includes(curPanel)) showPanel("items");
+}
+
+/* ================= 小工具 ================= */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2,"0");
+const toLocal = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());
+const nowStr = () => toLocal(new Date());
+const fmt = s => { if(!s) return ""; const d=new Date(s); if(isNaN(d)) return s; return (d.getMonth()+1)+"/"+d.getDate()+" "+pad(d.getHours())+":"+pad(d.getMinutes()); };
+const fmtD = s => { if(!s) return ""; const d=new Date(s); if(isNaN(d)) return s; return d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate(); };
+const label = it => it.name + (it.spec ? " " + it.spec : "");
+const getItem = id => DB.items.find(i=>i.id===id);
+function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),3200); }
+function closeDlg(id){ $("#"+id).close(); }
+function info(title, html, foot){ $("#iTitle").textContent=title; $("#iBody").innerHTML=html; $("#iFoot").innerHTML=foot||`<button class="btn" onclick="closeDlg('dlgInfo')">關閉</button>`; const d=$("#dlgInfo"); if(!d.open) d.showModal(); }
+function outQty(id){ return outQty_(DB, id); }
+function avail(it){ return it.type==="器材" ? it.stock - outQty(it.id) : it.stock; }
+function isLow(it){ return it.type==="耗材" && it.active && it.safety>0 && it.stock<=it.safety; }
+function isOver(l){ return !l.inAt && l.dueAt && new Date(l.dueAt) < new Date(); }
+function suggestQty(it){ const s=Math.max(it.safety*2-it.stock, it.safety); return s>=50 ? Math.ceil(s/10)*10 : s; }
+function defaultDue(){ const d=new Date(); const [h,m]=CFG.DEFAULT_RETURN.split(":"); d.setHours(+h,+m,0,0); if(d<new Date()) d.setTime(Date.now()+2*3600e3); return toLocal(d); }
+function download(name, text, type){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:type||"text/csv;charset=utf-8"})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+function csv(rows){ return "﻿"+rows.map(r=>r.map(x=>{ x=String(x??""); return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x; }).join(",")).join("\r\n"); }
+function opts(list, cur, first){ return (first!==undefined?`<option value="">${esc(first)}</option>`:"")+list.map(x=>`<option${x===cur?" selected":""}>${esc(x)}</option>`).join(""); }
+const uniq = a => [...new Set(a.filter(x=>x!==""&&x!=null))];
+
+/* ================= 分頁 ================= */
+let curPanel = "items";
+function showPanel(p){
+  curPanel=p;
+  $$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));
+  $$(".panel").forEach(s=>s.classList.toggle("on",s.id==="p-"+p));
+  renderAll();
+}
+$("#nav").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) showPanel(b.dataset.p); });
+function segInit(id, fn){ $("#"+id).addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; $$("#"+id+" button").forEach(x=>x.classList.toggle("on",x===b)); fn(b.dataset.v); }); }
+
+/* ================= 物料總覽 ================= */
+let fType = "";
+segInit("typeSeg", v=>{ fType=v; fillItemFilters(); renderItems(); });
+["fKind","fLoc","fState"].forEach(id=>$("#"+id).addEventListener("change",renderItems));
+$("#q").addEventListener("input",renderItems);
+
+function fillItemFilters(){
+  const act = DB.items.filter(i=>i.active && (!fType||i.type===fType));
+  const k=$("#fKind").value, l=$("#fLoc").value;
+  $("#fKind").innerHTML = opts(uniq(act.map(i=>i.kind)), k, "全部種類");
+  $("#fLoc").innerHTML = opts(uniq(act.map(i=>i.loc)), l, "全部存放地點");
+}
+function renderStats(){
+  const act=DB.items.filter(i=>i.active);
+  const low=act.filter(isLow).length;
+  const outN=DB.loans.filter(l=>!l.inAt).reduce((s,l)=>s+(l.qty-l.backQty-l.lostQty),0);
+  const over=DB.loans.filter(isOver).length;
+  const today=nowStr().slice(0,10);
+  const todayN=DB.moves.filter(m=>m.kind==="領用" && String(m.at).slice(0,10)===today).length + DB.loans.filter(l=>String(l.outAt).slice(0,10)===today).length;
+  $("#stats").innerHTML = `
+    <div class="stat" onclick="quick('耗材','')"><b>${act.filter(i=>i.type==="耗材").length}</b><span>耗材品項</span></div>
+    <div class="stat" onclick="quick('器材','')"><b>${act.filter(i=>i.type==="器材").length}</b><span>器材品項</span></div>
+    <div class="stat ${low?"bad":""}" onclick="${AUTH.role==="teacher"?"showPanel('reorder')":"quick('耗材','low')"}"><b>${low}</b><span>需補貨</span></div>
+    <div class="stat eq" onclick="showPanel('loans')"><b>${outN}</b><span>器材借出中（件）</span></div>
+    <div class="stat ${over?"bad":""}" onclick="$('#lnOver').checked=true;showPanel('loans')"><b>${over}</b><span>逾期未還（筆）</span></div>
+    <div class="stat" onclick="showPanel('logs')"><b>${todayN}</b><span>今天領用／借出（筆）</span></div>`;
+  const nl=$("#nLow"); nl.textContent=low; nl.classList.toggle("hide",!low);
+  const no=$("#nLoans"); no.textContent=DB.loans.filter(l=>!l.inAt).length; no.classList.toggle("hide",!DB.loans.some(l=>!l.inAt));
+}
+function quick(type, state){ fType=type; $$("#typeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.v===type)); fillItemFilters(); $("#fState").value=state; showPanel("items"); }
+
+function renderItems(){
+  const q=$("#q").value.trim().toLowerCase(), k=$("#fKind").value, l=$("#fLoc").value, st=$("#fState").value;
+  const list = DB.items.filter(i=>i.active && (!fType||i.type===fType) && (!k||i.kind===k) && (!l||i.loc===l)
+    && (!q || (i.id+" "+i.name+" "+i.spec+" "+i.kind+" "+i.shelf).toLowerCase().includes(q))
+    && (!st || (st==="low"&&isLow(i)) || (st==="has"&&avail(i)>0) || (st==="out"&&i.type==="器材"&&outQty(i.id)>0) || (st==="zero"&&i.stock<=0)));
+  const groups={}; list.forEach(i=>{ const g=i.type+"｜"+(i.kind||"其他"); (groups[g]=groups[g]||[]).push(i); });
+  const ord={}; DB.items.forEach((i,n)=>{ const g=i.type+"｜"+(i.kind||"其他"); if(!(g in ord)) ord[g]=(i.type==="耗材"?0:1e6)+n; });
+  const keys=Object.keys(groups).sort((a,b)=>ord[a]-ord[b]);
+  $("#itemList").innerHTML = keys.length ? keys.map(g=>`<div class="group"><h3>${esc(g.split("｜")[1])} <span class="badge ${g.startsWith("器材")?"b-eq":"b-ok"}">${esc(g.split("｜")[0])}</span><span class="meta">${groups[g].length} 項</span></h3><div class="items">${groups[g].map(itemRow).join("")}</div></div>`).join("")
+    : `<div class="box muted">沒有符合條件的物料。</div>`;
+}
+function itemRow(i){
+  const eq=i.type==="器材", out=eq?outQty(i.id):0, av=avail(i), low=isLow(i);
+  const cls = ["it", eq?"eqp":"", low?"low":"", i.stock<=0?"none":"", CART[i.id]?"incart":""].join(" ");
+  let qty, bar="";
+  if(eq){
+    qty = i.stock>0 ? `可借 <b>${av}</b> / 共 ${i.stock} ${esc(i.unit)}${out?` <span class="badge b-eq">借出 ${out}</span>`:""}` : `<span class="badge b-gray">未盤點／無數量</span>`;
+  } else {
+    qty = `<b>${i.stock}</b> ${esc(i.unit)}`+(low?` <span class="badge b-bad">需補貨</span>`:"")+(i.orderQty?` <span class="badge b-warn">已請購 ${i.orderQty}</span>`:"");
+    if(i.safety>0){ const pct=Math.min(100,Math.round(i.stock/(i.safety*2)*100)); bar=`<div class="bar" title="安全量 ${i.safety}"><i class="${low?"low":i.stock<=i.safety*1.5?"mid":""}" style="width:${pct}%"></i></div><div class="meta">安全量 ${i.safety}</div>`; }
+    else if(i.stock<=0) qty+=` <span class="badge b-gray">無庫存</span>`;
+  }
+  const inCart=CART[i.id]||0;
+  const btn = av>0 ? `<input type="number" min="1" max="${av}" value="${inCart||1}" id="q_${esc(i.id)}" onkeydown="if(event.key==='Enter')addCart('${esc(i.id)}')"><button class="btn ${eq?"e":"p"} s" onclick="addCart('${esc(i.id)}')">${inCart?"更新":(eq?"借用":"領用")}</button>`
+    : `<span class="meta">${eq?"無可借":"無庫存"}</span>`;
+  return `<div class="${cls}">
+    <div class="info"><div><span class="iid">${esc(i.id)}</span><span class="iname" onclick="openItem('${esc(i.id)}')">${esc(i.name)} <span class="spec">${esc(i.spec)}</span></span>${inCart?` <span class="badge b-warn">已選 ${inCart}</span>`:""}</div>
+      <div class="meta">${esc(i.loc||"未設定存放地點")}${i.shelf?"・架 "+esc(i.shelf):""}</div></div>
+    <div class="qty">${qty}${bar}</div>
+    <div class="add">${btn}</div></div>`;
+}
+
+/* ================= 購物籃 → 領用／借用單 ================= */
+function saveCart(){ try{ sessionStorage.setItem("materials-cart",JSON.stringify(CART)); }catch(e){} }
+function addCart(id){
+  const it=getItem(id), inp=$("#q_"+CSS.escape(id)); const q=Math.floor(+(inp?inp.value:1));
+  if(!(q>0)) return toast("數量要大於 0");
+  if(q>avail(it)) return toast(label(it)+(it.type==="器材"?" 可借 ":" 只剩 ")+avail(it)+" "+it.unit);
+  CART[id]=q; saveCart(); renderItems(); renderCart(); toast("已加入："+label(it)+" × "+q);
+}
+function clearCart(){ CART={}; saveCart(); renderItems(); renderCart(); }
+function renderCart(){
+  const ids=Object.keys(CART), c=ids.filter(id=>(getItem(id)||{}).type==="耗材").length;
+  $("#cartBar").classList.toggle("hide",!ids.length);
+  $("#cartSum").innerHTML=`已選 ${ids.length} 項<small>耗材 ${c} 項（領用）・器材 ${ids.length-c} 項（借用，要歸還）</small>`;
+}
+function openCheckout(){
+  const ids=Object.keys(CART); if(!ids.length) return;
+  $("#oLines").innerHTML = ids.map(id=>{ const it=getItem(id), eq=it.type==="器材";
+    return `<div class="ln"><div><span class="badge ${eq?"b-eq":"b-ok"}">${eq?"借用":"領用"}</span> <b>${esc(label(it))}</b><div class="meta">${eq?`可借 ${avail(it)}`:`庫存 ${it.stock}`} ${esc(it.unit)}・${esc(it.loc)} ${esc(it.shelf)}</div></div>
+      <input type="number" min="1" max="${avail(it)}" value="${CART[id]}" onchange="CART['${esc(id)}']=Math.max(1,Math.floor(+this.value)||1);saveCart();renderItems()">
+      <button class="x" title="移除" onclick="delete CART['${esc(id)}'];saveCart();renderItems();renderCart();Object.keys(CART).length?openCheckout():closeDlg('dlgOut')">×</button></div>`; }).join("");
+  const hasEq=ids.some(id=>getItem(id).type==="器材");
+  $("#oDue").parentElement.classList.toggle("hide",!hasEq);
+  if(!$("#oDue").value || new Date($("#oDue").value)<new Date()) $("#oDue").value=defaultDue();
+  fillPeople();
+  const last=JSON.parse(localStorage.getItem("materials-last")||"{}");
+  if(last.teacher && !$("#oTeacher").value) $("#oTeacher").value=last.teacher;
+  if(last.className && !$("#oClass").value) $("#oClass").value=last.className;
+  if(last.receiver && !$("#oRecv").value) $("#oRecv").value=last.receiver;
+  $("#oWarn").classList.add("hide");
+  const dlg=$("#dlgOut"); if(!dlg.open) dlg.showModal();
+}
+function fillPeople(){
+  const names=DB.teachers.filter(t=>t.active).map(t=>t.name);
+  $$(".tsel").forEach(s=>{ const v=s.value; s.innerHTML=opts(names, v, "— 選擇教師 —"); });
+  $$(".csel").forEach(s=>{ const v=s.value; s.innerHTML=opts(DB.classes, v, "— 班級（選填）—"); });
+}
+async function submitCheckout(){
+  const head={ teacher:$("#oTeacher").value, receiver:$("#oRecv").value.trim(), className:$("#oClass").value, purpose:$("#oPurpose").value.trim(), dueAt:$("#oDue").value, note:$("#oNote").value.trim() };
+  const warn=m=>{ $("#oWarn").textContent=m; $("#oWarn").classList.remove("hide"); };
+  if(!head.teacher) return warn("請選擇授課／負責教師");
+  if(!head.receiver) return warn("請填領取人姓名");
+  const lines=Object.keys(CART).map(id=>({itemId:id, qty:CART[id]}));
+  const before={}; lines.forEach(l=>before[l.itemId]=getItem(l.itemId).stock);
+  $("#oOk").disabled=true;
+  const ok=await run("checkout",{lines, head});
+  $("#oOk").disabled=false;
+  if(!ok) return;
+  localStorage.setItem("materials-last",JSON.stringify({teacher:head.teacher,className:head.className,receiver:head.receiver}));
+  closeDlg("dlgOut");
+  const rows=lines.map(l=>{ const it=getItem(l.itemId); const eq=it.type==="器材";
+    return `<tr><td><span class="badge ${eq?"b-eq":"b-ok"}">${eq?"借用":"領用"}</span></td><td>${esc(label(it))}</td><td class="n">${l.qty} ${esc(it.unit)}</td><td class="n">${eq?`可借 ${avail(it)}`:`<b>${it.stock}</b>`}${isLow(it)?` <span class="badge b-bad">需補貨</span>`:""}</td></tr>`; }).join("");
+  CART={}; saveCart(); renderAll(); $("#oPurpose").value=""; $("#oNote").value="";
+  info("已送出", `<div class="notice ok" style="margin-top:10px">${esc(head.teacher)}・領取人 ${esc(head.receiver)}${head.className?"・"+esc(head.className):""}　${fmt(nowStr())}</div>
+    <table><tr><th></th><th>物料</th><th class="n">數量</th><th class="n">剩餘</th></tr>${rows}</table>
+    ${lines.some(l=>getItem(l.itemId).type==="器材")?`<div class="meta" style="margin-top:8px">器材請在 ${fmt(head.dueAt)} 前到「歸還器材」歸還。</div>`:""}`);
+}
+
+/* ================= 物料明細 ================= */
+function openItem(id){
+  const it=getItem(id); if(!it) return toast("找不到料號 "+id);
+  const eq=it.type==="器材";
+  const opens=DB.loans.filter(l=>l.itemId===id && !l.inAt);
+  const hist=[...DB.moves.filter(m=>m.itemId===id).map(m=>({at:m.at, t:m.kind, q:m.qty, who:[m.teacher,m.receiver,m.className].filter(Boolean).join("・")||m.vendor||m.by, bal:m.balance})),
+              ...DB.loans.filter(l=>l.itemId===id).map(l=>({at:l.outAt, t:l.inAt?"借出(已還)":"借出中", q:-l.qty, who:[l.teacher,l.receiver,l.className].filter(Boolean).join("・"), bal:""}))]
+    .sort((a,b)=>a.at<b.at?1:-1).slice(0,25);
+  const html=`<dl class="kv"><dt>料號</dt><dd>${esc(it.id)}　<span class="badge ${eq?"b-eq":"b-ok"}">${it.type}</span> ${esc(it.group)}・${esc(it.kind)}</dd>
+    <dt>存放</dt><dd>${esc(it.loc||"—")} ${it.shelf?"・架 "+esc(it.shelf):""}</dd>
+    <dt>${eq?"數量":"庫存"}</dt><dd>${eq?`共 ${it.stock}，借出 ${outQty(id)}，可借 <b>${avail(it)}</b> ${esc(it.unit)}`:`<b>${it.stock}</b> ${esc(it.unit)}　安全量 ${it.safety||"未設定"}${isLow(it)?` <span class="badge b-bad">需補貨</span>`:""}${it.orderQty?` <span class="badge b-warn">已請購 ${it.orderQty}（${fmtD(it.orderAt)}）</span>`:""}`}</dd>
+    <dt>盤點</dt><dd>${it.checkedAt?fmtD(it.checkedAt):"尚未盤點"}</dd>${it.note?`<dt>備註</dt><dd>${esc(it.note)}</dd>`:""}</dl>
+    ${opens.length?`<h3 style="font-size:15px;margin:12px 0 6px">目前借用中</h3><table>${opens.map(l=>`<tr><td>${esc(l.teacher)}・${esc(l.receiver)}${l.className?"・"+esc(l.className):""}</td><td class="n">${l.qty-l.backQty-l.lostQty} ${esc(l.unit)}</td><td class="${isOver(l)?"over":""}">${fmt(l.outAt)} → ${fmt(l.dueAt)}</td></tr>`).join("")}</table>`:""}
+    <h3 style="font-size:15px;margin:12px 0 6px">最近紀錄</h3>
+    ${hist.length?`<table><tr><th>時間</th><th>類別</th><th class="n">數量</th><th>誰</th>${eq?"":`<th class="n">剩</th>`}</tr>${hist.map(h=>`<tr><td>${fmt(h.at)}</td><td>${esc(h.t)}</td><td class="n">${h.q>0?"+":""}${h.q}</td><td>${esc(h.who)}</td>${eq?"":`<td class="n">${h.bal}</td>`}</tr>`).join("")}</table>`:`<div class="meta">還沒有紀錄。</div>`}`;
+  const av=avail(it);
+  const foot=`${AUTH.role==="teacher"&&!eq?`<button class="btn g" onclick="closeDlg('dlgInfo');openStockIn('${esc(id)}')">入庫</button>`:""}
+    ${av>0?`<input type="number" id="q_${esc(id)}" min="1" max="${av}" value="${CART[id]||1}" style="width:80px"><button class="btn ${eq?"e":"p"}" onclick="addCart('${esc(id)}');closeDlg('dlgInfo')">${eq?"加入借用":"加入領用"}</button>`:""}
+    <button class="btn" onclick="closeDlg('dlgInfo')">關閉</button>`;
+  info(label(it), html, foot);
+}
+
+/* ================= 歸還器材 ================= */
+["lnTeacher","lnOver"].forEach(id=>$("#"+id).addEventListener("change",renderLoans));
+$("#lnQ").addEventListener("input",renderLoans);
+function renderLoans(){
+  const open=DB.loans.filter(l=>!l.inAt);
+  const tv=$("#lnTeacher").value || "";
+  $("#lnTeacher").innerHTML=opts(uniq(open.map(l=>l.teacher)), tv, "全部教師");
+  const q=$("#lnQ").value.trim(), ov=$("#lnOver").checked;
+  const list=open.filter(l=>(!tv||l.teacher===tv) && (!ov||isOver(l)) && (!q||[l.receiver,l.className,l.name,l.spec,l.purpose,l.teacher].join(" ").includes(q)));
+  const by={}; list.forEach(l=>(by[l.batch||l.id]=by[l.batch||l.id]||[]).push(l));
+  const bs=Object.values(by).sort((a,b)=>a[0].outAt<b[0].outAt?1:-1);
+  $("#loanList").innerHTML = bs.length ? bs.map(ls=>{ const h=ls[0], over=ls.some(isOver);
+    return `<div class="loan ${over?"over":""}"><div class="hd"><div><b>${esc(h.teacher)}</b>・領取人 ${esc(h.receiver)}${h.className?"・"+esc(h.className):""}${h.purpose?`<span class="meta">・${esc(h.purpose)}</span>`:""}
+      <div class="meta">借出 ${fmt(h.outAt)}　預計歸還 <span class="${over?"over":""}">${fmt(h.dueAt)||"未填"}${over?"（逾期）":""}</span></div></div>
+      <button class="btn g" onclick="openReturn('${esc(h.batch||h.id)}')">歸還</button></div>
+      <ul>${ls.map(l=>`<li>${esc(l.name)} ${esc(l.spec)} × <b>${l.qty-l.backQty-l.lostQty}</b> ${esc(l.unit)}${l.backQty||l.lostQty?` <span class="meta">（原借 ${l.qty}，已還 ${l.backQty}${l.lostQty?"，損壞遺失 "+l.lostQty:""}）</span>`:""}</li>`).join("")}</ul></div>`; }).join("")
+    : `<div class="muted">${open.length?"沒有符合條件的借用。":"目前沒有借出中的器材。"}</div>`;
+}
+let RET=[];
+function openReturn(batch){
+  RET=DB.loans.filter(l=>!l.inAt && (l.batch||l.id)===batch); if(!RET.length) return toast("找不到借用紀錄，請按更新");
+  const h=RET[0];
+  $("#retBody").innerHTML=`<div class="meta" style="margin:8px 0">${esc(h.teacher)}・${esc(h.receiver)}${h.className?"・"+esc(h.className):""}　借出 ${fmt(h.outAt)}</div>
+    <div class="rln" style="font-weight:700;font-size:13px"><span>器材（未還數量）</span><span style="text-align:center">歸還</span><span style="text-align:center">損壞遺失</span></div>
+    ${RET.map((l,i)=>`<div class="rln"><div>${esc(l.name)} ${esc(l.spec)}<div class="meta">未還 ${l.qty-l.backQty-l.lostQty} ${esc(l.unit)}</div></div>
+      <input type="number" min="0" id="rb${i}" value="${l.qty-l.backQty-l.lostQty}"><input type="number" min="0" id="rl${i}" value="0"></div>`).join("")}
+    <div class="f2"><div><label>歸還人</label><input id="rBy" value="${esc(h.receiver)}"></div><div><label>備註（損壞情形等）</label><input id="rNote"></div></div>
+    <div class="meta" style="margin-top:6px">只還一部分也可以，剩下的會繼續列在借出中。損壞遺失的數量會從器材總數扣掉，記在庫存異動。</div>`;
+  $("#dlgRet").showModal();
+}
+async function submitReturn(){
+  const note=$("#rNote").value.trim();
+  const rows=RET.map((l,i)=>({loanId:l.id, back:Math.floor(+$("#rb"+i).value||0), lost:Math.floor(+$("#rl"+i).value||0), note})).filter(r=>r.back||r.lost);
+  if(!rows.length) return toast("請填歸還數量");
+  if(await run("return",{rows, by:$("#rBy").value.trim()},"已歸還")) closeDlg("dlgRet");
+}
+
+/* ================= 補貨 ================= */
+function renderReorder(){
+  const low=DB.items.filter(isLow).sort((a,b)=>(a.stock/a.safety)-(b.stock/b.safety));
+  $("#lowTable").innerHTML = `<tr><th><input type="checkbox" onclick="$$('.lowck').forEach(c=>c.checked=this.checked)"></th><th>料號</th><th>品名規格</th><th>存放</th><th class="n">庫存</th><th class="n">安全量</th><th class="n">建議請購</th><th>狀態</th><th></th></tr>`
+    + (low.length ? low.map(i=>`<tr><td><input type="checkbox" class="lowck" value="${esc(i.id)}"></td><td class="iid">${esc(i.id)}</td><td><span class="iname" onclick="openItem('${esc(i.id)}')">${esc(label(i))}</span></td><td class="meta">${esc(i.loc)} ${esc(i.shelf)}</td>
+      <td class="n"><b class="${i.stock<=0?"over":""}">${i.stock}</b> ${esc(i.unit)}</td><td class="n">${i.safety}</td><td class="n"><input type="number" min="0" id="sq_${esc(i.id)}" value="${i.orderQty||suggestQty(i)}" style="width:80px;text-align:right"></td>
+      <td>${i.orderQty?`<span class="badge b-warn">已請購 ${fmtD(i.orderAt)}</span>`:`<span class="badge b-bad">待請購</span>`}</td><td><button class="btn s g" onclick="openStockIn('${esc(i.id)}')">入庫</button></td></tr>`).join("")
+      : `<tr><td colspan="9" class="muted">目前沒有低於安全量的耗材。</td></tr>`);
+}
+function lowSelected(){ return $$(".lowck:checked").map(c=>c.value); }
+async function markOrdered(on){
+  const ids=lowSelected(); if(!ids.length) return toast("請先勾選品項");
+  await run("order",{lines:ids.map(id=>({itemId:id, qty:on?Math.max(1,+$("#sq_"+CSS.escape(id)).value||suggestQty(getItem(id))):0}))}, on?"已標記請購":"已取消標記");
+}
+function orderRows(){
+  const ids=lowSelected(); const list=(ids.length?ids.map(getItem):DB.items.filter(isLow));
+  return list.map(i=>({i, q:+($("#sq_"+CSS.escape(i.id))||{}).value||suggestQty(i)}));
+}
+function exportLow(){
+  download("請購清單_"+nowStr().slice(0,10)+".csv", csv([["料號","品名","規格","單位","庫存","安全量","請購數量","存放地點","架位","已請購日期"],
+    ...orderRows().map(({i,q})=>[i.id,i.name,i.spec,i.unit,i.stock,i.safety,q,i.loc,i.shelf,fmtD(i.orderAt)])]));
+}
+function printOrder(){
+  const rows=orderRows(); if(!rows.length) return toast("沒有需補貨的品項");
+  $("#printBody").innerHTML=`<h2 style="text-align:center">${esc(CFG.SCHOOL)} 耗材請購清單</h2><div style="text-align:right;margin-bottom:8px">日期：${fmtD(nowStr())}</div>
+    <table border="1" style="border-collapse:collapse"><tr><th>#</th><th>料號</th><th>品名</th><th>規格</th><th class="n">請購數量</th><th>單位</th><th class="n">現有庫存</th><th>備註</th></tr>
+    ${rows.map(({i,q},k)=>`<tr><td>${k+1}</td><td>${esc(i.id)}</td><td>${esc(i.name)}</td><td>${esc(i.spec)}</td><td class="n">${q}</td><td>${esc(i.unit)}</td><td class="n">${i.stock}</td><td></td></tr>`).join("")}</table>
+    <div style="display:flex;justify-content:space-around;margin-top:40px"><span>請購人：</span><span>科主任：</span><span>實習主任：</span></div>`;
+  doPrint();
+}
+function doPrint(){ const prev=curPanel; $$(".panel").forEach(s=>s.classList.remove("on","print")); $("#p-print").classList.add("on","print"); setTimeout(()=>{ window.print(); $("#p-print").classList.remove("on","print"); showPanel(prev); },300); }
+
+/* ================= 入庫 ================= */
+let IN_N=0;
+function openStockIn(id){
+  $("#itemDL").innerHTML=DB.items.filter(i=>i.active).map(i=>`<option value="${esc(i.id+"｜"+label(i))}">`).join("");
+  $("#inLines").innerHTML=""; IN_N=0; addInLine(id);
+  fillPeople(); $("#inVendor").value=""; $("#inNote").value="";
+  const last=JSON.parse(localStorage.getItem("materials-last")||"{}"); if(last.teacher) $("#inBy").value=last.teacher;
+  $("#dlgIn").showModal();
+}
+function addInLine(id){
+  const it=id?getItem(id):null, n=IN_N++;
+  const div=document.createElement("div"); div.className="f3"; div.style.alignItems="end";
+  div.innerHTML=`<div style="grid-column:span 1"><label>物料</label><input list="itemDL" id="inI${n}" value="${it?esc(it.id+"｜"+label(it)):""}" placeholder="料號或品名" oninput="inHint(${n})"></div>
+    <div><label>數量 <span class="meta" id="inH${n}">${it?"目前 "+it.stock+" "+esc(it.unit):""}</span></label><input type="number" min="1" id="inQ${n}" value="${it&&isLow(it)?(it.orderQty||suggestQty(it)):""}"></div>
+    <div><label>單價（選填）</label><input type="number" min="0" id="inP${n}"></div>`;
+  $("#inLines").appendChild(div);
+}
+function inItem(n){ const v=$("#inI"+n).value.trim(); const id=v.split("｜")[0]; return getItem(id) || DB.items.find(i=>label(i)===v||i.name===v); }
+function inHint(n){ const it=inItem(n); $("#inH"+n).textContent=it?"目前 "+it.stock+" "+it.unit:""; }
+async function submitStockIn(){
+  const lines=[];
+  for(let n=0;n<IN_N;n++){ const raw=$("#inI"+n).value.trim(), q=+$("#inQ"+n).value; if(!raw&&!q) continue; const it=inItem(n); if(!it) return toast("找不到物料："+raw); if(!(q>0)) return toast(label(it)+" 請填數量"); lines.push({itemId:it.id, qty:q, price:$("#inP"+n).value}); }
+  if(!lines.length) return toast("請填入庫的物料");
+  if(await run("stockin",{lines, vendor:$("#inVendor").value.trim(), by:$("#inBy").value, note:$("#inNote").value.trim()},"已入庫 "+lines.length+" 項")) closeDlg("dlgIn");
+}
+
+/* ================= 紀錄與統計 ================= */
+let logView="moves";
+segInit("logSeg", v=>{ logView=v; renderLogs(); });
+["rKind","rFrom","rTo"].forEach(id=>$("#"+id).addEventListener("change",renderLogs));
+$("#rQ").addEventListener("input",renderLogs);
+function setTerm(){ const d=new Date(), y=d.getFullYear(), m=d.getMonth()+1; let a,b;
+  if(m>=8){ a=y+"-08-01"; b=(y+1)+"-01-31"; } else if(m===1){ a=(y-1)+"-08-01"; b=y+"-01-31"; } else { a=y+"-02-01"; b=y+"-07-31"; }
+  $("#rFrom").value=a; $("#rTo").value=b; renderLogs(); }
+function inRange(s){ const d=String(s).slice(0,10), a=$("#rFrom").value, b=$("#rTo").value; return (!a||d>=a)&&(!b||d<=b); }
+function logRows(){
+  const q=$("#rQ").value.trim(), k=$("#rKind").value;
+  if(logView==="loans"){
+    return DB.loans.filter(l=>inRange(l.outAt) && (!k || (k==="out"?!l.inAt:k==="in"?!!l.inAt:k==="over"?isOver(l):k==="lost"?l.lostQty>0:true))
+      && (!q||[l.teacher,l.receiver,l.className,l.name,l.spec,l.purpose,l.itemId].join(" ").includes(q))).sort((a,b)=>a.outAt<b.outAt?1:-1);
+  }
+  return DB.moves.filter(m=>inRange(m.at) && (!k||m.kind===k) && (!q||[m.teacher,m.receiver,m.className,m.name,m.spec,m.purpose,m.itemId,m.vendor,m.by].join(" ").includes(q))).sort((a,b)=>a.at<b.at?1:-1);
+}
+function renderLogs(){
+  const kSel=$("#rKind"), kv=kSel.value;
+  const kinds = logView==="loans" ? [["","全部狀態"],["out","借出中"],["in","已歸還"],["over","逾期"],["lost","有損壞遺失"]] : [["","全部類別"],["領用","領用"],["入庫","入庫"],["盤點","盤點"],["損壞遺失","損壞遺失"]];
+  kSel.innerHTML=kinds.map(([v,t])=>`<option value="${v}"${v===kv?" selected":""}>${t}</option>`).join(""); kSel.classList.toggle("hide",logView==="stats");
+  if(logView==="stats") return renderUsage();
+  const rows=logRows(), show=rows.slice(0,500);
+  if(logView==="loans"){
+    $("#logBody").innerHTML=`<div class="meta" style="margin-bottom:6px">${rows.length} 筆${rows.length>500?"（顯示前 500 筆，完整請匯出）":""}</div><div class="tw"><table><tr><th>借出時間</th><th>器材</th><th class="n">數量</th><th>教師</th><th>領取人</th><th>班級</th><th>用途</th><th>預計歸還</th><th>歸還</th><th>備註</th></tr>
+      ${show.map(l=>`<tr><td>${fmt(l.outAt)}</td><td>${esc(l.name)} ${esc(l.spec)}</td><td class="n">${l.qty}</td><td>${esc(l.teacher)}</td><td>${esc(l.receiver)}</td><td>${esc(l.className)}</td><td>${esc(l.purpose)}</td>
+        <td class="${isOver(l)?"over":""}">${fmt(l.dueAt)}</td><td>${l.inAt?fmt(l.inAt)+(l.returnedBy?" "+esc(l.returnedBy):""):`<span class="badge b-eq">借出中 ${l.qty-l.backQty-l.lostQty}</span>`}${l.lostQty?` <span class="badge b-bad">損壞遺失 ${l.lostQty}</span>`:""}</td><td class="meta">${esc(l.note)}</td></tr>`).join("") || `<tr><td colspan="10" class="muted">沒有紀錄</td></tr>`}</table></div>`;
+  } else {
+    $("#logBody").innerHTML=`<div class="meta" style="margin-bottom:6px">${rows.length} 筆${rows.length>500?"（顯示前 500 筆，完整請匯出）":""}</div><div class="tw"><table><tr><th>時間</th><th>類別</th><th>物料</th><th class="n">數量</th><th class="n">異動後</th><th>教師</th><th>領取人</th><th>班級</th><th>用途／廠商</th><th>備註</th></tr>
+      ${show.map(m=>`<tr><td>${fmt(m.at)}</td><td><span class="badge ${m.kind==="入庫"?"b-ok":m.kind==="領用"?"b-warn":m.kind==="盤點"?"b-gray":"b-bad"}">${esc(m.kind)}</span></td><td>${esc(m.name)} ${esc(m.spec)}</td>
+        <td class="n">${m.qty>0?"+":""}${m.qty} ${esc(m.unit)}</td><td class="n">${m.balance}</td><td>${esc(m.teacher||m.by)}</td><td>${esc(m.receiver)}</td><td>${esc(m.className)}</td><td>${esc(m.purpose||m.vendor)}</td><td class="meta">${esc(m.note)}</td></tr>`).join("") || `<tr><td colspan="10" class="muted">沒有紀錄</td></tr>`}</table></div>`;
+  }
+}
+function renderUsage(){
+  const ms=DB.moves.filter(m=>m.kind==="領用" && inRange(m.at));
+  const sum=(key)=>{ const o={}; ms.forEach(m=>{ const k=key(m)||"（未填）"; o[k]=o[k]||{n:0,q:0,items:{}}; o[k].n++; o[k].q+=-m.qty; o[k].items[m.name+" "+m.spec]=(o[k].items[m.name+" "+m.spec]||0)+(-m.qty); }); return Object.entries(o).sort((a,b)=>b[1].n-a[1].n); };
+  const tbl=(title,list,col)=>`<div class="box" style="margin:0"><h2>${title}</h2><div class="tw" style="max-height:420px"><table><tr><th>${col}</th><th class="n">次數</th><th>主要領用</th></tr>${list.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="meta">${Object.entries(v.items).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,q])=>esc(n)+" "+q).join("、")}</td></tr>`).join("")||`<tr><td colspan="3" class="muted">沒有資料</td></tr>`}</table></div></div>`;
+  const byItem={}; ms.forEach(m=>{ const k=m.itemId; byItem[k]=byItem[k]||{name:m.name+" "+m.spec,unit:m.unit,q:0,n:0}; byItem[k].q+=-m.qty; byItem[k].n++; });
+  const top=Object.entries(byItem).sort((a,b)=>b[1].q-a[1].q);
+  const loansR=DB.loans.filter(l=>inRange(l.outAt));
+  const byEq={}; loansR.forEach(l=>{ byEq[l.name+" "+l.spec]=(byEq[l.name+" "+l.spec]||0)+1; });
+  $("#logBody").innerHTML=`<div class="meta" style="margin-bottom:10px">期間內：耗材領用 ${ms.length} 筆、器材借出 ${loansR.length} 筆（損壞遺失 ${loansR.reduce((s,l)=>s+l.lostQty,0)} 件）。日期不填＝全部。</div>
+    <div class="statgrid">
+      <div class="box" style="margin:0"><h2>耗材用量排行</h2><div class="tw" style="max-height:420px"><table><tr><th>耗材</th><th class="n">總量</th><th class="n">次數</th></tr>${top.map(([id,v])=>`<tr><td><span class="iname" onclick="openItem('${esc(id)}')">${esc(v.name)}</span></td><td class="n">${v.q} ${esc(v.unit)}</td><td class="n">${v.n}</td></tr>`).join("")||`<tr><td colspan="3" class="muted">沒有資料</td></tr>`}</table></div></div>
+      ${tbl("依班級", sum(m=>m.className), "班級")}
+      ${tbl("依教師", sum(m=>m.teacher), "教師")}
+      <div class="box" style="margin:0"><h2>器材借用次數</h2><div class="tw" style="max-height:420px"><table><tr><th>器材</th><th class="n">次數</th></tr>${Object.entries(byEq).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v}</td></tr>`).join("")||`<tr><td colspan="2" class="muted">沒有資料</td></tr>`}</table></div></div>
+    </div>`;
+}
+function exportLogs(){
+  const d=nowStr().slice(0,10);
+  if(logView==="loans") return download("器材借還_"+d+".csv", csv([["借出時間","料號","品名","規格","借出數量","單位","教師","領取人","班級","用途","預計歸還","已歸還","損壞遺失","歸還完成時間","歸還人","備註"],
+    ...logRows().map(l=>[l.outAt.replace("T"," "),l.itemId,l.name,l.spec,l.qty,l.unit,l.teacher,l.receiver,l.className,l.purpose,String(l.dueAt).replace("T"," "),l.backQty,l.lostQty,String(l.inAt).replace("T"," "),l.returnedBy,l.note])]));
+  const ms = logView==="stats" ? DB.moves.filter(m=>m.kind==="領用"&&inRange(m.at)) : logRows();
+  download("庫存異動_"+d+".csv", csv([["時間","類別","料號","品名","規格","數量","單位","異動後庫存","教師","領取人","班級","用途","廠商","單價","經手人","備註"],
+    ...ms.map(m=>[String(m.at).replace("T"," "),m.kind,m.itemId,m.name,m.spec,m.qty,m.unit,m.balance,m.teacher,m.receiver,m.className,m.purpose,m.vendor,m.price,m.by,m.note])]));
+}
+
+/* ================= 管理 ================= */
+async function unlock(){
+  const p=$("#pin").value; if(!p) return;
+  PIN=p;
+  try{ await api("checkPin"); $("#lockBox").classList.add("hide"); $("#adminBody").classList.remove("hide"); EDIT=null; renderAdmin(); }
+  catch(e){ PIN=""; toast("⚠ "+e.message); }
+}
+let EDIT=null;
+["stLoc","stKind","stOnly"].forEach(id=>$("#"+id).addEventListener("change",renderStocktake));
+$("#stQ").addEventListener("input",renderStocktake);
+$("#edType").addEventListener("change",renderEditor); $("#edQ").addEventListener("input",renderEditor);
+function renderAdmin(){
+  if(!PIN) return;
+  $$(".demoOnly").forEach(e=>e.classList.toggle("hide",LIVE));
+  const locs=uniq(DB.items.map(i=>i.loc));
+  [["stLoc","全部存放地點"],["qrLoc","全部存放地點"]].forEach(([id,t])=>{ const v=$("#"+id).value; $("#"+id).innerHTML=opts(locs,v,t); });
+  const kv=$("#stKind").value; $("#stKind").innerHTML=opts(uniq(DB.items.map(i=>i.kind)),kv,"全部種類");
+  renderStocktake(); renderEditor();
+  $("#teacherTable").innerHTML=`<tr><th>姓名</th><th>科別</th><th>日夜間</th><th>啟用</th></tr>`+DB.teachers.map((t,i)=>`<tr><td><input data-t="${i}" data-f="name" value="${esc(t.name)}"></td><td><input data-t="${i}" data-f="dept" value="${esc(t.dept)}"></td><td><input data-t="${i}" data-f="shift" value="${esc(t.shift)}"></td><td><input type="checkbox" data-t="${i}" data-f="active" ${t.active?"checked":""}></td></tr>`).join("");
+  $("#classText").value=DB.classes.join("\n");
+}
+function renderStocktake(){
+  const l=$("#stLoc").value, k=$("#stKind").value, only=$("#stOnly").checked, q=$("#stQ").value.trim();
+  const list=DB.items.filter(i=>i.active && (!l||i.loc===l) && (!k||i.kind===k) && (!only||!i.checkedAt) && (!q||(i.id+i.name+i.spec).includes(q)));
+  const keep={}; $$(".stin").forEach(x=>{ if(x.value!=="") keep[x.dataset.id]=x.value; });
+  $("#stCount").textContent=list.length+" 項";
+  $("#stTable").innerHTML=`<tr><th>料號</th><th>品名規格</th><th>類型</th><th>架位</th><th class="n">帳面</th><th class="n">實際數量</th><th class="n">差異</th><th>上次盤點</th></tr>`+list.map(i=>`<tr><td class="iid">${esc(i.id)}</td><td>${esc(label(i))}</td><td>${i.type}</td><td class="meta">${esc(i.loc)} ${esc(i.shelf)}</td><td class="n">${i.stock}${i.type==="器材"&&outQty(i.id)?`<div class="meta">借出 ${outQty(i.id)}</div>`:""}</td>
+    <td class="n"><input type="number" min="0" class="stin" data-id="${esc(i.id)}" value="${keep[i.id]??""}" style="width:90px;text-align:right" oninput="stDiff(this)"></td><td class="n" id="sd_${esc(i.id)}"></td><td class="meta">${i.checkedAt?fmtD(i.checkedAt):"未盤點"}</td></tr>`).join("");
+  $$(".stin").forEach(x=>{ if(x.value!=="") stDiff(x); });
+}
+function stDiff(x){ const it=getItem(x.dataset.id), c=$("#sd_"+CSS.escape(x.dataset.id)); if(x.value===""){ c.textContent=""; return; } const d=+x.value-it.stock; c.innerHTML=d?`<span class="${d>0?"diffp":"diffn"}">${d>0?"+":""}${d}</span>`:"0"; }
+async function saveStocktake(){
+  const counts=$$(".stin").filter(x=>x.value!=="").map(x=>({itemId:x.dataset.id, count:Math.floor(+x.value), force:true}));
+  if(!counts.length) return toast("沒有填任何實際數量");
+  if(!confirm("確定儲存 "+counts.length+" 項盤點結果？")) return;
+  if(await run("stocktake",{counts, by:$("#stBy").value.trim()},"已儲存盤點 "+counts.length+" 項")){ $$(".stin").forEach(x=>x.value=""); renderStocktake(); }
+}
+function renderEditor(){
+  if(!EDIT) EDIT=JSON.parse(JSON.stringify(DB.items));
+  const t=$("#edType").value, q=$("#edQ").value.trim();
+  const idx=EDIT.map((x,i)=>i).filter(i=>{ const x=EDIT[i]; return (!t||x.type===t) && (!q||(x.id+x.name+x.spec+x.kind+x.loc).includes(q)); });
+  $("#edCount").textContent=idx.length+" / "+EDIT.length+" 項";
+  const inp=(i,f,w,type)=>`<input ${type?`type="${type}"`:""} data-e="${i}" data-f="${f}" value="${esc(EDIT[i][f])}" style="width:${w}px">`;
+  $("#edTable").innerHTML=`<tr><th>料號</th><th>類型</th><th>大類</th><th>種類</th><th>品名</th><th>規格</th><th>單位</th><th class="n">庫存</th><th class="n">安全量</th><th>存放地點</th><th>架位</th><th>啟用</th><th>備註</th></tr>`+idx.map(i=>{ const x=EDIT[i];
+    return `<tr><td>${x._new?inp(i,"id",80):`<span class="iid">${esc(x.id)}</span>`}</td><td><select data-e="${i}" data-f="type" style="width:76px">${opts(["耗材","器材"],x.type)}</select></td><td>${inp(i,"group",86)}</td><td>${inp(i,"kind",86)}</td><td>${inp(i,"name",130)}</td><td>${inp(i,"spec",110)}</td><td>${inp(i,"unit",50)}</td>
+      <td class="n">${x._new?inp(i,"stock",70,"number"):x.stock}</td><td class="n">${inp(i,"safety",70,"number")}</td><td>${inp(i,"loc",100)}</td><td>${inp(i,"shelf",100)}</td><td><input type="checkbox" data-e="${i}" data-f="active" ${x.active?"checked":""}></td><td>${inp(i,"note",120)}</td></tr>`; }).join("");
+}
+$("#edTable").addEventListener("input",e=>{ const x=e.target; if(x.dataset.e===undefined) return; EDIT[+x.dataset.e][x.dataset.f] = x.type==="checkbox"?x.checked:x.value; });
+$("#edTable").addEventListener("change",e=>{ const x=e.target; if(x.dataset.e===undefined) return; EDIT[+x.dataset.e][x.dataset.f] = x.type==="checkbox"?x.checked:x.value; });
+function addItem(){
+  $("#edType").value=""; $("#edQ").value="";
+  let n=1; while(EDIT.find(x=>x.id==="N"+pad(n))) n++;
+  EDIT.push({id:"N"+pad(n), type:"耗材", group:"", kind:"", name:"", spec:"", unit:"個", stock:0, safety:0, loc:"", shelf:"", active:true, note:"", _new:true});
+  renderEditor(); const tw=$("#edTable").closest(".tw"); tw.scrollTop=tw.scrollHeight;
+}
+async function saveItems(){
+  const rows=EDIT.map(x=>{ const o=Object.assign({},x); delete o._new; o.safety=num_(o.safety); o.stock=num_(o.stock); return o; });
+  if(await run("saveItems",{rows},"物料清單已儲存")){ EDIT=null; renderAdmin(); }
+}
+function addTeacher(){ DB.teachers.push({name:"",dept:"機械科",shift:"日間",active:true}); renderAdmin(); }
+async function saveTeachers(){
+  const rows=DB.teachers.map((t,i)=>({name:$(`[data-t="${i}"][data-f="name"]`).value.trim(), dept:$(`[data-t="${i}"][data-f="dept"]`).value.trim(), shift:$(`[data-t="${i}"][data-f="shift"]`).value.trim(), active:$(`[data-t="${i}"][data-f="active"]`).checked})).filter(t=>t.name);
+  await run("saveList",{table:"teachers", rows},"教師名單已儲存");
+}
+async function saveClasses(){ await run("saveList",{table:"classes", rows:$("#classText").value.split("\n").map(s=>s.trim()).filter(Boolean)},"班級已儲存"); }
+async function saveCodes(){
+  const t=$("#cTeacher").value.trim(), s=$("#cStudent").value.trim(); if(!t&&!s) return toast("請輸入新的通行碼");
+  try{ await api("setCodes",{teacher:t, student:s}); if(AUTH.role==="teacher"&&t){ AUTH.code=t; localStorage.setItem("materials-auth",JSON.stringify(AUTH)); } $("#cTeacher").value=""; $("#cStudent").value=""; toast("通行碼已更新"); }
+  catch(e){ toast("⚠ "+e.message); }
+}
+function printLabels(){
+  const l=$("#qrLoc").value, t=$("#qrType").value;
+  const list=DB.items.filter(i=>i.active && (!l||i.loc===l) && (!t||i.type===t));
+  if(typeof qrcode==="undefined") return toast("QR Code 元件載入失敗，請檢查網路");
+  const base=(CFG.QR_BASE||location.href.split("?")[0].split("#")[0]);
+  $("#printBody").innerHTML=`<div class="labels">${list.map(i=>{ const qr=qrcode(0,"M"); qr.addData(base+"?item="+encodeURIComponent(i.id)); qr.make();
+    return `<div class="lab"><img src="${qr.createDataURL(4,0)}" alt=""><div><span class="iid">${esc(i.id)}</span><b>${esc(i.name)}</b><div>${esc(i.spec)}</div><div class="meta">${i.type}・${esc(i.loc)} ${esc(i.shelf)}</div></div></div>`; }).join("")}</div>`;
+  doPrint();
+}
+function backup(){ download("物料管理備份_"+nowStr().slice(0,10)+".json", JSON.stringify(DB,null,1), "application/json"); }
+function restore(inp){
+  const f=inp.files[0]; if(!f) return; const r=new FileReader();
+  r.onload=()=>{ try{ const d=JSON.parse(r.result); if(!d.items) throw new Error("格式不對"); if(!confirm("用備份覆蓋目前資料？")) return; DB=d; normalize(); lsSave(); EDIT=null; renderAll(); toast("已匯入備份"); }catch(e){ toast("⚠ "+e.message); } };
+  r.readAsText(f); inp.value="";
+}
+function resetDemo(){ if(!confirm("清除這台瀏覽器的所有紀錄，回到原始示範資料？")) return; DB=freshSeed(); lsSave(); CART={}; saveCart(); EDIT=null; renderAll(); toast("已重設"); }
+
+/* ================= 啟動 ================= */
+function renderAll(){
+  if(!DB) return;
+  fillItemFilters(); renderStats(); renderCart();
+  if(curPanel==="items") renderItems();
+  if(curPanel==="loans") renderLoans();
+  if(curPanel==="reorder") renderReorder();
+  if(curPanel==="logs") renderLogs();
+  if(curPanel==="admin") renderAdmin();
+}
+function afterLogin(){
+  const u=new URLSearchParams(location.search);
+  if(u.get("item")) setTimeout(()=>openItem(u.get("item")),100);
+}
+(async function init(){
+  $("#tSchool").textContent=CFG.SCHOOL; $("#tTitle").textContent=CFG.TITLE;
+  if(LIVE){ $("#modeTag").textContent="● 雲端同步"; $("#modeTag").classList.add("live"); }
+  else { $("#demoNotice").classList.remove("hide"); DB=lsLoad()||freshSeed(); normalize(); lsSave(); }
+  if(!AUTH.code) return showGate();
+  try{ const r=await api("auth"); AUTH.role=r.role; }catch(e){ return showGate(e.message); }
+  applyRole(); await refresh(true); afterLogin();
+  setInterval(()=>{ if(LIVE && !document.hidden && !document.querySelector("dialog[open]") && curPanel!=="admin") refresh(true); }, 60000);
+})();
+</script>
+</body>
+</html>
